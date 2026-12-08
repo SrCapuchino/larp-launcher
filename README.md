@@ -21,6 +21,7 @@ El launcher se actualiza solo, y también LarpCity, cada vez que lo abres. Tus p
 - Configura la carpeta del juego, aplica el ajuste del driver de NVIDIA (`nv-profile`) y marca la gráfica de alto rendimiento en los portátiles.
 - Arranca con el `launch.ps1` del propio paquete, en modo Series S o Series X.
 - Si el juego se cierra con un error, explica qué hacer y crea el informe de errores (`zip-logs`).
+- **Partidas:** el juego siempre sigue por el último guardado, así que el launcher guarda varias partidas en `Larp\partidas` y pone la elegida en `Larp\data\7952987A\saves` antes de jugar. Al cerrar el juego copia el progreso de vuelta. Importa y exporta `.zip` (formato `data\7952987A\saves`), deja seguir desde un guardado concreto y hace copia de seguridad antes de cada cambio.
 
 ## Para desarrollar
 

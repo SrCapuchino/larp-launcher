@@ -61,6 +61,7 @@ namespace LarpLauncher
         public bool AutoUpdate = true;
         public bool Intro = false;
         public bool FirstPlayDone = false;
+        public string SaveSet = "";            // id de la partida elegida (Larp\partidas\<id>)
         public string FilePath = "";
 
         public static string Locate()
@@ -95,6 +96,7 @@ namespace LarpLauncher
                     case "actualizar_solo": c.AutoUpdate = v != "0"; break;
                     case "intro": c.Intro = v == "1"; break;
                     case "primera_partida_hecha": c.FirstPlayDone = v == "1"; break;
+                    case "partida": c.SaveSet = v; break;
                 }
             }
             return c;
@@ -113,6 +115,7 @@ namespace LarpLauncher
             sb.AppendLine("actualizar_solo = " + (AutoUpdate ? "1" : "0"));
             sb.AppendLine("intro = " + (Intro ? "1" : "0"));
             sb.AppendLine("primera_partida_hecha = " + (FirstPlayDone ? "1" : "0"));
+            sb.AppendLine("partida = " + SaveSet);
             try { File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false)); }
             catch (Exception e) { Core.Log("No pude guardar los ajustes: " + e.Message); }
         }
@@ -492,7 +495,7 @@ namespace LarpLauncher
         {
             string r = rel.Replace('\\', '/').ToLowerInvariant();
             return r == "controls.ini" || r == "game-dir.txt" || r == "options.ini"
-                || r.StartsWith("data/") || r.StartsWith("cache/") || r.StartsWith("logs/") || r.StartsWith("mods/");
+                || r.StartsWith("data/") || r.StartsWith("partidas/") || r.StartsWith("cache/") || r.StartsWith("logs/") || r.StartsWith("mods/");
         }
 
         // Carpetas que son entera del paquete: se vacían antes de actualizar para que no queden restos viejos.
@@ -660,9 +663,9 @@ namespace LarpLauncher
         public static string GameWarning(string gameDir)
         {
             if (!Directory.GetFiles(gameDir, "*.rpf").Any())
-                return "No veo archivos .rpf junto al juego: puede que la copia esté incompleta.";
+                return "no veo archivos .rpf junto al juego. Puede que la copia esté incompleta.";
             if (!File.Exists(Path.Combine(gameDir, @"data\ttdb\graphics\ttdb_graphics.ttpf")))
-                return "Falta data\\ttdb\\graphics\\ttdb_graphics.ttpf: con la copia incompleta el juego se cierra tras la pantalla de título.";
+                return "falta data\\ttdb\\graphics\\ttdb_graphics.ttpf. Sin él, el juego se cierra tras la pantalla de título.";
             return null;
         }
 
@@ -852,732 +855,6 @@ namespace LarpLauncher
     }
 
     // ------------------------------------------------------------------------------------------
-    // Interfaz.
-    // ------------------------------------------------------------------------------------------
-    class MainForm : Form
-    {
-        static readonly Color Dark = Color.FromArgb(22, 24, 29);
-        static readonly Color Accent = Color.FromArgb(46, 160, 67);
-        static readonly Color AccentHover = Color.FromArgb(38, 137, 57);
-        static readonly Color Muted = Color.FromArgb(110, 115, 125);
-        static readonly Color Ok = Color.FromArgb(30, 130, 60);
-        static readonly Color Warn = Color.FromArgb(190, 110, 0);
-        static readonly Color Bad = Color.FromArgb(200, 40, 40);
-
-        readonly Config cfg;
-        readonly List<Gpu> gpus;
-        readonly Gpu gpu;
-        float scale = 1f;
-        bool busy, playing, restarting;
-        DateTime lastCheck = DateTime.MinValue;
-        Release latestKnown;
-        int nvHeap = -2; // -2 sin comprobar
-        Process gameProc;
-        bool killedByUser;
-        string logFile;
-
-        Panel setupPanel, mainPanel;
-        TextBox txtInstall, txtGame, txtLog;
-        Label lblGameStatus, lblGpuSetup, lblProg, lblGame, lblGpu, lblStatus, lblInstallHint;
-        Button btnInstall, btnPlay, btnNvFix, btnPickInstall, btnPickGame;
-        RadioButton rbS, rbX;
-        ProgressBar bar;
-        readonly List<Button> mainButtons = new List<Button>();
-
-        int S(int px) { return (int)Math.Round(px * scale); }
-
-        public MainForm()
-        {
-            cfg = Config.Load();
-            logFile = Path.Combine(Path.GetDirectoryName(cfg.FilePath), "LarpLauncher.log");
-            try { if (File.Exists(logFile) && new FileInfo(logFile).Length > 2000000) File.Delete(logFile); } catch { }
-
-            using (var g = CreateGraphics()) scale = g.DpiX / 96f;
-            AutoScaleMode = AutoScaleMode.None;
-            Text = "Larp Launcher";
-            Font = new Font("Segoe UI", 9f);
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(S(760), S(610));
-            BackColor = Color.White;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-
-            BuildUi();
-            Core.LogSink = AppendLog;
-
-            gpus = Core.DetectGpus();
-            gpu = Core.MainGpu(gpus);
-            foreach (var g in gpus) Core.Log("Gráfica: " + g.Name + " (" + g.VramText + ")");
-
-            Shown += async (s, e) => await OnStart();
-            FormClosing += (s, e) =>
-            {
-                if (busy && !playing && !restarting)
-                {
-                    if (MessageBox.Show(this, "Se está instalando o actualizando. ¿Cerrar igualmente? (se volverá a intentar la próxima vez)",
-                        "Larp Launcher", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) e.Cancel = true;
-                }
-            };
-        }
-
-        // ---------- construcción de la interfaz ----------
-        Label MkLabel(Control parent, string text, int x, int y, int w, float size, FontStyle st, Color c)
-        {
-            var l = new Label();
-            l.Text = text; l.Location = new Point(S(x), S(y)); l.AutoSize = false;
-            l.Size = new Size(S(w), (int)(size * scale * 2.2f) + S(4));
-            l.Font = new Font("Segoe UI", size, st); l.ForeColor = c; l.BackColor = Color.Transparent;
-            parent.Controls.Add(l);
-            return l;
-        }
-
-        Button MkButton(Control parent, string text, int x, int y, int w, int h, bool primary)
-        {
-            var b = new Button();
-            b.Text = text; b.Location = new Point(S(x), S(y)); b.Size = new Size(S(w), S(h));
-            b.FlatStyle = FlatStyle.Flat; b.Cursor = Cursors.Hand;
-            if (primary)
-            {
-                b.BackColor = Accent; b.ForeColor = Color.White; b.FlatAppearance.BorderSize = 0;
-                b.FlatAppearance.MouseOverBackColor = AccentHover;
-                b.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
-            }
-            else
-            {
-                b.BackColor = Color.FromArgb(244, 245, 247); b.ForeColor = Color.FromArgb(30, 32, 38);
-                b.FlatAppearance.BorderColor = Color.FromArgb(210, 213, 218);
-                b.FlatAppearance.MouseOverBackColor = Color.FromArgb(232, 234, 238);
-            }
-            parent.Controls.Add(b);
-            return b;
-        }
-
-        void BuildUi()
-        {
-            var header = new Panel { Dock = DockStyle.Top, Height = S(74), BackColor = Dark };
-            Controls.Add(header);
-            MkLabel(header, "Larp Launcher", 24, 10, 500, 18f, FontStyle.Bold, Color.White);
-            MkLabel(header, "Instala, actualiza y abre LarpCity con un clic  ·  lanzador no oficial", 26, 48, 600, 9f, FontStyle.Regular, Color.FromArgb(170, 175, 185));
-            var ver = MkLabel(header, "v" + Core.OwnVersion, 636, 14, 100, 9f, FontStyle.Regular, Color.FromArgb(170, 175, 185));
-            ver.TextAlign = ContentAlignment.TopRight;
-
-            var footer = new Panel { Dock = DockStyle.Bottom, Height = S(160), BackColor = Color.FromArgb(248, 249, 250) };
-            Controls.Add(footer);
-            bar = new ProgressBar { Location = new Point(S(24), S(12)), Size = new Size(S(712), S(14)), Style = ProgressBarStyle.Continuous };
-            footer.Controls.Add(bar);
-            lblStatus = MkLabel(footer, "Listo.", 24, 30, 712, 9.5f, FontStyle.Regular, Color.FromArgb(40, 44, 52));
-            txtLog = new TextBox
-            {
-                Location = new Point(S(24), S(58)), Size = new Size(S(712), S(92)), Multiline = true, ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 8f), BackColor = Color.White, BorderStyle = BorderStyle.FixedSingle
-            };
-            footer.Controls.Add(txtLog);
-
-            // --- Configuración inicial ---
-            setupPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
-            Controls.Add(setupPanel);
-            setupPanel.BringToFront();
-            MkLabel(setupPanel, "Paso 1 · ¿Dónde instalo LarpCity?", 24, 16, 700, 11f, FontStyle.Bold, Dark);
-            txtInstall = new TextBox { Location = new Point(S(24), S(46)), Size = new Size(S(560), S(26)), ReadOnly = true, BackColor = Color.White };
-            setupPanel.Controls.Add(txtInstall);
-            btnPickInstall = MkButton(setupPanel, "Elegir carpeta…", 596, 44, 140, 28, false);
-            btnPickInstall.Click += (s, e) => PickInstall();
-            lblInstallHint = MkLabel(setupPanel, "Dentro se crea la carpeta «Larp» (unos 5 GB con la caché). Ahí se guardan tus partidas.", 24, 76, 712, 8.5f, FontStyle.Regular, Muted);
-
-            MkLabel(setupPanel, "Paso 2 · ¿Dónde está tu juego?", 24, 112, 700, 11f, FontStyle.Bold, Dark);
-            txtGame = new TextBox { Location = new Point(S(24), S(142)), Size = new Size(S(560), S(26)), ReadOnly = true, BackColor = Color.White };
-            setupPanel.Controls.Add(txtGame);
-            btnPickGame = MkButton(setupPanel, "Elegir carpeta…", 596, 140, 140, 28, false);
-            btnPickGame.Click += (s, e) => PickGame();
-            lblGameStatus = MkLabel(setupPanel, "Elige la carpeta donde descargaste el juego (vale una carpeta de más arriba: la busco yo).", 24, 172, 712, 8.5f, FontStyle.Regular, Muted);
-
-            lblGpuSetup = MkLabel(setupPanel, "", 24, 210, 712, 9f, FontStyle.Regular, Color.FromArgb(40, 44, 52));
-            btnInstall = MkButton(setupPanel, "Instalar y preparar todo", 24, 252, 712, 56, true);
-            btnInstall.Click += async (s, e) => await DoSetup();
-
-            // --- Pantalla principal ---
-            mainPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Visible = false };
-            Controls.Add(mainPanel);
-            mainPanel.BringToFront();
-            lblProg = MkLabel(mainPanel, "", 24, 14, 712, 10f, FontStyle.Regular, Dark);
-            lblGame = MkLabel(mainPanel, "", 24, 40, 712, 10f, FontStyle.Regular, Dark);
-            lblGpu = MkLabel(mainPanel, "", 24, 66, 560, 10f, FontStyle.Regular, Dark);
-            btnNvFix = MkButton(mainPanel, "Arreglar", 616, 62, 120, 28, false);
-            btnNvFix.Visible = false;
-            btnNvFix.Click += async (s, e) => await FixNvidia(true);
-
-            MkLabel(mainPanel, "Modo:", 24, 104, 60, 10f, FontStyle.Bold, Dark);
-            rbS = new RadioButton { Location = new Point(S(84), S(102)), AutoSize = true, Font = new Font("Segoe UI", 10f) };
-            rbX = new RadioButton { Location = new Point(S(380), S(102)), AutoSize = true, Font = new Font("Segoe UI", 10f) };
-            mainPanel.Controls.Add(rbS); mainPanel.Controls.Add(rbX);
-            rbS.CheckedChanged += (s, e) => { if (rbS.Checked) { cfg.Console = "s"; cfg.Save(); } };
-            rbX.CheckedChanged += (s, e) => { if (rbX.Checked) { cfg.Console = "x"; cfg.Save(); } };
-
-            btnPlay = MkButton(mainPanel, "JUGAR", 24, 140, 712, 70, true);
-            btnPlay.Font = new Font("Segoe UI", 20f, FontStyle.Bold);
-            btnPlay.Click += async (s, e) => { if (playing) StopGame(); else await Play(); };
-
-            string[] names = { "Opciones", "Buscar actualización", "Mis partidas", "Informe de errores", "Cambiar carpetas" };
-            int bx = 24, bw = 136;
-            for (int i = 0; i < names.Length; i++)
-            {
-                var b = MkButton(mainPanel, names[i], bx + i * (bw + 8), 224, bw, 34, false);
-                mainButtons.Add(b);
-            }
-            mainButtons[0].Click += (s, e) => ShowOptions();
-            mainButtons[1].Click += async (s, e) => await CheckUpdates(false, true);
-            mainButtons[2].Click += (s, e) => OpenFolder(Path.Combine(Core.LarpDir(cfg.InstallDir), "data"));
-            mainButtons[3].Click += async (s, e) => await ZipLogs();
-            mainButtons[4].Click += (s, e) => ShowSetup();
-        }
-
-        // ---------- registro ----------
-        void AppendLog(string s)
-        {
-            string line = DateTime.Now.ToString("HH:mm:ss") + "  " + s;
-            try { File.AppendAllText(logFile, DateTime.Now.ToString("yyyy-MM-dd ") + line + "\r\n"); } catch { }
-            if (IsDisposed) return;
-            if (InvokeRequired) { try { BeginInvoke(new Action(() => AppendLog2(line))); } catch { } }
-            else AppendLog2(line);
-        }
-        void AppendLog2(string line)
-        {
-            if (txtLog.TextLength > 60000) txtLog.Text = txtLog.Text.Substring(30000);
-            txtLog.AppendText(line + "\r\n");
-        }
-
-        void Status(string text, int pct)
-        {
-            if (InvokeRequired) { BeginInvoke(new Action(() => Status(text, pct))); return; }
-            lblStatus.Text = text;
-            if (pct < 0) { bar.Style = ProgressBarStyle.Marquee; }
-            else { bar.Style = ProgressBarStyle.Continuous; bar.Value = Math.Max(0, Math.Min(100, pct)); }
-        }
-
-        void SetBusy(bool b)
-        {
-            busy = b;
-            btnInstall.Enabled = !b; btnPickGame.Enabled = !b; btnPickInstall.Enabled = !b;
-            btnPlay.Enabled = !b || playing;
-            foreach (var x in mainButtons) x.Enabled = !b;
-            mainButtons[2].Enabled = true;
-            mainButtons[3].Enabled = !b || playing;
-            if (!b && !playing) { bar.Style = ProgressBarStyle.Continuous; }
-            UseWaitCursor = b && !playing;
-        }
-
-        void Info(string text) { MessageBox.Show(this, text, "Larp Launcher", MessageBoxButtons.OK, MessageBoxIcon.Information); }
-        void Error(string text) { MessageBox.Show(this, text, "Larp Launcher", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-
-        // ---------- arranque ----------
-        async Task OnStart()
-        {
-            Core.Log("Larp Launcher v" + Core.OwnVersion + " · ajustes en " + cfg.FilePath);
-            Core.CleanOldSelf();
-            if (await UpdateSelf()) return;
-            if (cfg.InstallDir != "" && Core.IsInstalled(cfg.InstallDir) && cfg.GameDir != "")
-            {
-                ShowMain();
-                if (cfg.AutoUpdate) await CheckUpdates(true, false);
-                await RefreshNvidia();
-            }
-            else ShowSetup();
-        }
-
-        // true si se ha actualizado y se va a reiniciar.
-        async Task<bool> UpdateSelf()
-        {
-            if (!Core.IsWritableDir(Path.GetDirectoryName(Core.OwnExe))) return false;
-            SetBusy(true);
-            try
-            {
-                Status("Buscando versión nueva del launcher...", -1);
-                var u = await Task.Run(() => Core.FindSelfUpdate());
-                if (u == null) { Status("Listo.", 0); return false; }
-                await Task.Run(() => Core.ApplySelfUpdate(u, Status));
-                Status("Reiniciando el launcher...", 100);
-                Process.Start(Core.OwnExe, "--tras-actualizar");
-                restarting = true;
-                Close();
-                return true;
-            }
-            catch (Exception e)
-            {
-                Core.Log("No se pudo actualizar el launcher: " + e.Message);
-                Status("Listo.", 0);
-                return false;
-            }
-            finally { if (!restarting) SetBusy(false); }
-        }
-
-        void ShowSetup()
-        {
-            if (playing) { Info("Cierra el juego antes de cambiar las carpetas."); return; }
-            if (cfg.InstallDir == "") cfg.InstallDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-            txtInstall.Text = cfg.InstallDir;
-            txtGame.Text = cfg.GameDir;
-            UpdateGameStatus();
-            string gtxt = gpu == null ? "No he podido detectar la tarjeta gráfica: se usará la versión para NVIDIA."
-                : "Tarjeta gráfica: " + gpu.Name + " (" + gpu.VramText + ")  →  versión para " + (Core.Flavor(gpu) == "amd" ? "AMD Radeon" : "NVIDIA");
-            if (gpu != null && gpu.Vendor == "intel") gtxt += ". Ojo: las gráficas Intel no están probadas.";
-            lblGpuSetup.Text = gtxt;
-            btnInstall.Text = Core.IsInstalled(cfg.InstallDir) ? "Guardar y continuar" : "Instalar y preparar todo";
-            setupPanel.Visible = true; mainPanel.Visible = false;
-        }
-
-        void ShowMain()
-        {
-            setupPanel.Visible = false; mainPanel.Visible = true;
-            bool recX = Core.RecommendSeriesX(gpu);
-            rbS.Text = "Series S" + (recX ? "" : "  (recomendado para tu gráfica)");
-            rbX.Text = "Series X" + (recX ? "  (recomendado para tu gráfica)" : "  (más calidad, más VRAM)");
-            string c = cfg.Console != "" ? cfg.Console : (recX ? "x" : "s");
-            rbS.Checked = c == "s"; rbX.Checked = c == "x";
-            RefreshLabels();
-        }
-
-        void RefreshLabels()
-        {
-            string tag = Core.InstalledTag(cfg.InstallDir);
-            string prog = "Programa:  LarpCity " + (tag == "" ? "(versión desconocida)" : tag);
-            Color pc = Ok;
-            if (latestKnown != null)
-            {
-                if (latestKnown.Tag == tag) prog += "   ✓ al día";
-                else { prog += "   →  hay una nueva: " + latestKnown.Tag; pc = Warn; }
-            }
-            lblProg.Text = prog; lblProg.ForeColor = pc;
-
-            bool gameOk = File.Exists(Path.Combine(cfg.GameDir, Core.GameExe));
-            lblGame.Text = "Juego:  " + (gameOk ? "✓ " + cfg.GameDir : "✗ no encuentro el juego en " + cfg.GameDir);
-            lblGame.ForeColor = gameOk ? Ok : Bad;
-
-            string g = "Gráfica:  " + (gpu == null ? "desconocida" : gpu.Name + " (" + gpu.VramText + ")");
-            Color gc = Dark;
-            btnNvFix.Visible = false;
-            if (gpu != null && gpu.Vendor == "nvidia")
-            {
-                if (nvHeap >= 1024) { g += "  ·  ajuste NVIDIA ✓"; gc = Ok; }
-                else if (nvHeap == 0) { g += "  ·  falta el ajuste NVIDIA"; gc = Warn; btnNvFix.Visible = true; }
-                else if (nvHeap == -2) g += "  ·  comprobando ajuste NVIDIA…";
-            }
-            lblGpu.Text = g; lblGpu.ForeColor = gc;
-        }
-
-        // ---------- configuración ----------
-        void PickInstall()
-        {
-            string p = FolderPicker.Pick(this, "Elige dónde instalar LarpCity", txtInstall.Text);
-            if (p == null) return;
-            // Si eligen la propia carpeta Larp, usamos la de arriba.
-            if (Path.GetFileName(p.TrimEnd('\\')).Equals("Larp", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(p, "bin", "larp.exe")))
-                p = Path.GetDirectoryName(p.TrimEnd('\\'));
-            txtInstall.Text = p;
-            btnInstall.Text = Core.IsInstalled(p) ? "Guardar y continuar" : "Instalar y preparar todo";
-            UpdateGameStatus();
-        }
-
-        void PickGame()
-        {
-            string p = FolderPicker.Pick(this, "Elige la carpeta de tu juego", txtGame.Text != "" ? txtGame.Text : txtInstall.Text);
-            if (p == null) return;
-            Status("Buscando el juego en " + p + "...", -1);
-            UseWaitCursor = true;
-            string found = Core.FindGameDir(p);
-            UseWaitCursor = false;
-            Status("Listo.", 0);
-            if (found == null)
-            {
-                txtGame.Text = p;
-                UpdateGameStatus();
-                Error("No encuentro " + Core.GameExe + " en esa carpeta ni en sus subcarpetas.\n\n"
-                    + "Elige la carpeta donde está el juego descomprimido (la que tiene el .exe y los archivos .rpf). "
-                    + "Si todavía se está descargando, espera a que termine.");
-                return;
-            }
-            txtGame.Text = found;
-            UpdateGameStatus();
-        }
-
-        bool UpdateGameStatus()
-        {
-            string d = txtGame.Text;
-            if (d == "") { lblGameStatus.Text = "Elige la carpeta donde está el juego (vale una carpeta de más arriba: lo busco yo)."; lblGameStatus.ForeColor = Muted; return false; }
-            if (!File.Exists(Path.Combine(d, Core.GameExe))) { lblGameStatus.Text = "✗ Aquí no está " + Core.GameExe + "."; lblGameStatus.ForeColor = Bad; return false; }
-            if (Core.IsInside(txtInstall.Text, d)) { lblGameStatus.Text = "✗ No instales LarpCity dentro de la carpeta del juego: elige otra en el paso 1."; lblGameStatus.ForeColor = Bad; return false; }
-            string w = Core.GameWarning(d);
-            if (w != null) { lblGameStatus.Text = "⚠ Juego encontrado, pero: " + w; lblGameStatus.ForeColor = Warn; return true; }
-            lblGameStatus.Text = "✓ Juego encontrado."; lblGameStatus.ForeColor = Ok;
-            return true;
-        }
-
-        async Task DoSetup()
-        {
-            if (busy) return;
-            string inst = txtInstall.Text.Trim();
-            if (inst == "") { Error("Elige primero dónde instalar (paso 1)."); return; }
-            if (!UpdateGameStatus()) { Error("Elige primero la carpeta de tu juego (paso 2)."); return; }
-            if (!Core.IsWritableDir(inst)) { Error("No puedo escribir en " + inst + ".\n\nElige otra carpeta (por ejemplo una en el Escritorio o en D:\\Juegos)."); return; }
-            if (inst.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase))
-            { Error("No uses «Archivos de programa»: Windows no deja escribir ahí. Elige otra carpeta."); return; }
-
-            cfg.InstallDir = inst;
-            cfg.GameDir = txtGame.Text;
-            cfg.Save();
-
-            SetBusy(true);
-            try
-            {
-                if (!Core.IsInstalled(inst))
-                {
-                    Status("Buscando la última versión en GitHub...", -1);
-                    var rel = await Task.Run(() => Core.FindRelease(Core.Flavor(gpu), cfg.Channel == "pruebas"));
-                    Core.Log("Versión elegida: " + rel.Tag + " (" + rel.AssetName + ")");
-                    await Task.Run(() => Core.Install(rel, inst, Status, false));
-                    latestKnown = rel;
-                    lastCheck = DateTime.Now;
-                }
-                Core.WriteGameDir(inst, cfg.GameDir);
-                if (gpus.Count > 1) Core.SetHighPerformanceGpu(Core.LarpExe(inst));
-                ApplyOptions();
-                Status("Instalación lista.", 100);
-            }
-            catch (Exception ex)
-            {
-                Core.Log("ERROR: " + ex.Message);
-                Status("No se pudo instalar.", 0);
-                SetBusy(false);
-                Error("No se pudo instalar:\n\n" + ex.Message + "\n\n¿Tienes internet? Vuelve a pulsar el botón para reintentarlo.");
-                return;
-            }
-            SetBusy(false);
-            ShowMain();
-            await RefreshNvidia();
-            if (gpu != null && gpu.Vendor == "nvidia" && nvHeap == 0) await FixNvidia(false);
-            Status("Todo listo. Pulsa JUGAR.", 100);
-        }
-
-        void ApplyOptions()
-        {
-            string mem = cfg.Memory;
-            if (mem == "auto") mem = (gpu != null && gpu.Vram > 0 && gpu.Vram <= 8L * 1073741824 + 536870912) ? "2500" : "default";
-            var d = new Dictionary<string, string>();
-            d["frame_rate"] = cfg.FrameRate;
-            d["stream_budget"] = mem;
-            try { Core.SetOptions(cfg.InstallDir, d); }
-            catch (Exception e) { Core.Log("No pude guardar options.ini: " + e.Message); }
-        }
-
-        // ---------- NVIDIA ----------
-        async Task RefreshNvidia()
-        {
-            if (gpu == null || gpu.Vendor != "nvidia" || !Core.IsInstalled(cfg.InstallDir)) { RefreshLabels(); return; }
-            string exe = Core.LarpExe(cfg.InstallDir);
-            nvHeap = await Task.Run(() => Core.NvHeapMb(exe));
-            if (nvHeap >= 0) Core.Log("Ajuste NVIDIA (shader heap): " + (nvHeap == 0 ? "sin poner (512 MB del driver)" : nvHeap + " MB"));
-            RefreshLabels();
-        }
-
-        async Task FixNvidia(bool fromButton)
-        {
-            int mb = Core.NvTargetMb(gpu);
-            var r = MessageBox.Show(this,
-                "Las tarjetas NVIDIA necesitan un ajuste del driver (una sola vez) para que el juego no se cierre con el error 0x887A0005.\n\n"
-                + "Windows te va a pedir permiso de administrador: pulsa «Sí».\n\n¿Lo aplico ahora? (" + mb + " MB)",
-                "Ajuste NVIDIA", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (r != DialogResult.Yes) return;
-            string exe = Core.LarpExe(cfg.InstallDir);
-            int? code;
-            try { code = await Task.Run(() => Core.RunElevated(exe, "nv-profile --mb " + mb)); }
-            catch (Exception e) { Error("No se pudo aplicar: " + e.Message); return; }
-            if (code == null) { Core.Log("Ajuste NVIDIA cancelado."); if (fromButton) Info("Cancelado. Puedes hacerlo luego con el botón «Arreglar»."); return; }
-            await RefreshNvidia();
-            if (nvHeap >= 1024) Info("Ajuste NVIDIA aplicado (" + nvHeap + " MB).");
-            else Error("El ajuste no se ha guardado (código " + code + "). Prueba otra vez o actualiza el driver de NVIDIA.");
-        }
-
-        // ---------- actualizaciones ----------
-        async Task<bool> CheckUpdates(bool silent, bool manual)
-        {
-            if (busy && !manual) return false;
-            if (playing) { if (manual) Info("Cierra el juego antes de actualizar."); return false; }
-            SetBusy(true);
-            try
-            {
-                Status("Buscando actualizaciones...", -1);
-                string flavor = Core.Flavor(gpu);
-                bool test = cfg.Channel == "pruebas";
-                var rel = await Task.Run(() => Core.FindRelease(flavor, test));
-                lastCheck = DateTime.Now;
-                latestKnown = rel;
-                string have = Core.InstalledTag(cfg.InstallDir);
-                if (rel.Tag == have)
-                {
-                    Status("Tienes la última versión (" + have + ").", 100);
-                    if (manual) Info("Ya tienes la última versión: " + have + ".");
-                    return false;
-                }
-                if (Core.LarpRunning())
-                {
-                    Status("Hay una versión nueva (" + rel.Tag + "): se instalará cuando cierres el juego.", 0);
-                    return false;
-                }
-                if (manual && MessageBox.Show(this, "Hay una versión nueva: " + rel.Tag + " (tienes " + (have == "" ? "una desconocida" : have) + ").\n\n"
-                        + "Tus partidas, ajustes y caché se conservan. ¿Actualizar ahora?", "Actualización",
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
-
-                Core.Log("Actualizando de " + (have == "" ? "?" : have) + " a " + rel.Tag + "...");
-                string inst = cfg.InstallDir;
-                await Task.Run(() => Core.Install(rel, inst, Status, false));
-                Core.WriteGameDir(inst, cfg.GameDir);
-                ApplyOptions();
-                string impact = Core.CacheImpact(inst);
-                Status("Actualizado a " + rel.Tag + ".", 100);
-                if (impact == "FULL")
-                    Info("LarpCity se ha actualizado a " + rel.Tag + ".\n\nEsta versión vuelve a preparar los gráficos: la próxima vez que juegues tardará bastante en arrancar (como la primera vez). Es normal, déjalo terminar.");
-                else if (!silent || manual)
-                    Info("LarpCity se ha actualizado a " + rel.Tag + ".");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Core.Log("No se pudo comprobar o instalar la actualización: " + ex.Message);
-                Status("No se pudo buscar actualizaciones (¿sin internet?). Puedes jugar igual.", 0);
-                if (manual) Error("No se pudo actualizar:\n\n" + ex.Message);
-                return false;
-            }
-            finally
-            {
-                SetBusy(false);
-                RefreshLabels();
-            }
-        }
-
-        // ---------- jugar ----------
-        async Task Play()
-        {
-            if (busy) return;
-            if (Core.LarpRunning()) { Info("El juego ya está abierto."); return; }
-            if (!File.Exists(Path.Combine(cfg.GameDir, Core.GameExe)))
-            {
-                Error("No encuentro el juego en:\n" + cfg.GameDir + "\n\nPulsa «Cambiar carpetas» y elige la carpeta del juego.");
-                return;
-            }
-            if (!Core.IsInstalled(cfg.InstallDir)) { ShowSetup(); return; }
-
-            if (cfg.AutoUpdate && (DateTime.Now - lastCheck).TotalMinutes > 30) await CheckUpdates(true, false);
-
-            string inst = cfg.InstallDir;
-            string larp = Core.LarpDir(inst);
-            try { Core.WriteGameDir(inst, cfg.GameDir); ApplyOptions(); }
-            catch (Exception e) { Error("No pude preparar la configuración: " + e.Message); return; }
-
-            if (gpu != null && gpu.Vendor == "nvidia" && nvHeap == 0) await FixNvidia(false);
-
-            bool firstBuild = !Directory.Exists(Path.Combine(larp, @"cache\pipelines")) || !cfg.FirstPlayDone;
-            if (firstBuild)
-            {
-                Info("La primera vez el juego prepara los gráficos (shaders).\n\n"
-                    + "Puede tardar entre 30 y 60 minutos con una barra de progreso arriba. Mientras tanto el teclado y el mando no responden: es normal.\n\n"
-                    + "No lo cierres a medias. Las siguientes veces arranca rápido.\n\nCuando termine, pulsa Enter (o A / Start en el mando) en la pantalla gris.");
-            }
-
-            bool seriesS = rbS.Checked;
-            string ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-            string script = Path.Combine(larp, @"bin\launch.ps1");
-            string args = "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"" + (seriesS ? " -SeriesS" : "") + (cfg.Intro ? " -Intro" : "");
-            var psi = new ProcessStartInfo(ps, args);
-            psi.UseShellExecute = false; psi.CreateNoWindow = true;
-            psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-            psi.WorkingDirectory = larp;
-            psi.EnvironmentVariables.Remove("PSModulePath"); // que no se cuelen módulos de PowerShell 7
-
-            Core.Log("Arrancando como Xbox Series " + (seriesS ? "S" : "X") + "...");
-            try
-            {
-                gameProc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                gameProc.OutputDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) Core.Log(e.Data); };
-                gameProc.ErrorDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) Core.Log("! " + e.Data); };
-                gameProc.Start();
-                gameProc.BeginOutputReadLine();
-                gameProc.BeginErrorReadLine();
-            }
-            catch (Exception ex) { Error("No se pudo arrancar: " + ex.Message); return; }
-
-            killedByUser = false;
-            playing = true;
-            btnPlay.Text = "Cerrar el juego";
-            btnPlay.BackColor = Color.FromArgb(90, 95, 105);
-            btnPlay.FlatAppearance.MouseOverBackColor = Color.FromArgb(70, 75, 85);
-            SetBusy(true);
-            Status(firstBuild ? "Jugando. Primera vez: preparando gráficos, ten paciencia (30-60 min)..." : "Jugando. ¡Que lo disfrutes!", -1);
-            if (!cfg.FirstPlayDone) { cfg.FirstPlayDone = true; cfg.Save(); }
-
-            var proc = gameProc;
-            await Task.Run(() => proc.WaitForExit());
-            int code = proc.ExitCode;
-            proc.Dispose();
-            gameProc = null;
-
-            playing = false;
-            btnPlay.Text = "JUGAR";
-            btnPlay.BackColor = Accent;
-            btnPlay.FlatAppearance.MouseOverBackColor = AccentHover;
-            SetBusy(false);
-            Core.Log("El juego se ha cerrado (código " + code + ").");
-            Status(code == 0 || killedByUser ? "El juego se ha cerrado." : "El juego se ha cerrado con un error (código " + code + ").", 0);
-
-            if (code != 0 && !killedByUser)
-            {
-                string advice = code == 1 ? "No se pudo arrancar. Mira el cuadro de abajo para ver el motivo." : Core.ExitAdvice(code, gpu);
-                if (MessageBox.Show(this, advice + "\n\n¿Quieres crear un informe de errores para pedir ayuda?", "El juego se ha cerrado",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes) await ZipLogs();
-            }
-            // Si mientras jugabas salió versión nueva, se instala ahora.
-            if (cfg.AutoUpdate && latestKnown != null && latestKnown.Tag != Core.InstalledTag(cfg.InstallDir)) await CheckUpdates(true, false);
-        }
-
-        void StopGame()
-        {
-            if (MessageBox.Show(this, "¿Cerrar el juego a la fuerza?\n\nLo que no hayas guardado se perderá. Lo normal es salir desde el menú del juego.",
-                "Cerrar el juego", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            killedByUser = true;
-            foreach (var p in Core.LarpProcesses()) { try { p.Kill(); } catch { } }
-        }
-
-        // ---------- utilidades ----------
-        void OpenFolder(string path)
-        {
-            try { Directory.CreateDirectory(path); Process.Start("explorer.exe", "\"" + path + "\""); }
-            catch (Exception e) { Error(e.Message); }
-        }
-
-        async Task ZipLogs()
-        {
-            string exe = Core.LarpExe(cfg.InstallDir);
-            if (!File.Exists(exe)) return;
-            string larp = Core.LarpDir(cfg.InstallDir);
-            Status("Creando informe de errores...", -1);
-            string output = await Task.Run(() =>
-            {
-                try
-                {
-                    var psi = new ProcessStartInfo(exe, "zip-logs");
-                    psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = larp;
-                    psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-                    psi.EnvironmentVariables["LARP_CACHE_DIR"] = Path.Combine(larp, "cache");
-                    psi.EnvironmentVariables["LARP_DATA_DIR"] = Path.Combine(larp, "data");
-                    using (var p = Process.Start(psi))
-                    {
-                        var err = p.StandardError.ReadToEndAsync();
-                        string o = p.StandardOutput.ReadToEnd();
-                        p.WaitForExit(60000);
-                        return (o + err.Result).Trim();
-                    }
-                }
-                catch (Exception e) { return "ERROR: " + e.Message; }
-            });
-            Core.Log(output);
-            Status("Informe creado.", 100);
-            string logs = Path.Combine(larp, "logs");
-            Info("He creado un .zip con los registros en la carpeta «logs» (te la abro ahora).\n\n"
-                + "Antes de compartirlo, revisa que no haya datos personales. Se puede adjuntar en:\nhttps://github.com/larpcity/larp/issues\n\n"
-                + "Indica tu tarjeta gráfica, el driver, el procesador, la RAM y si usas Series S o X.");
-            OpenFolder(logs);
-        }
-
-        void ShowOptions()
-        {
-            using (var f = new Form())
-            {
-                f.Text = "Opciones"; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false;
-                f.StartPosition = FormStartPosition.CenterParent; f.ClientSize = new Size(S(520), S(430)); f.Font = Font; f.BackColor = Color.White;
-                f.AutoScaleMode = AutoScaleMode.None;
-
-                MkLabel(f, "Fotogramas por segundo (máximo)", 20, 16, 300, 9.5f, FontStyle.Bold, Dark);
-                var cbFps = new ComboBox { Location = new Point(S(320), S(14)), Width = S(180), DropDownStyle = ComboBoxStyle.DropDownList };
-                cbFps.Items.AddRange(new object[] { "30", "40", "60" }); cbFps.SelectedItem = cfg.FrameRate; f.Controls.Add(cbFps);
-
-                MkLabel(f, "Memoria de vídeo", 20, 54, 300, 9.5f, FontStyle.Bold, Dark);
-                var cbMem = new ComboBox { Location = new Point(S(320), S(52)), Width = S(180), DropDownStyle = ComboBoxStyle.DropDownList };
-                string[] memKeys = { "auto", "default", "2500", "2000" };
-                cbMem.Items.AddRange(new object[] { "Automática", "Normal", "Baja (2500 MB)", "Muy baja (2000 MB)" });
-                cbMem.SelectedIndex = Math.Max(0, Array.IndexOf(memKeys, cfg.Memory)); f.Controls.Add(cbMem);
-                MkLabel(f, "Bájala si el juego se cierra o va a tirones por falta de memoria en la gráfica.", 20, 78, 480, 8.5f, FontStyle.Regular, Muted);
-
-                MkLabel(f, "Versiones", 20, 112, 300, 9.5f, FontStyle.Bold, Dark);
-                var cbCh = new ComboBox { Location = new Point(S(320), S(110)), Width = S(180), DropDownStyle = ComboBoxStyle.DropDownList };
-                cbCh.Items.AddRange(new object[] { "Estables (recomendado)", "De pruebas (más nuevas)" });
-                cbCh.SelectedIndex = cfg.Channel == "pruebas" ? 1 : 0; f.Controls.Add(cbCh);
-
-                var chkAuto = new CheckBox { Text = "Actualizar LarpCity automáticamente", Checked = cfg.AutoUpdate, Location = new Point(S(20), S(146)), AutoSize = true };
-                var chkIntro = new CheckBox { Text = "Ver el vídeo de introducción al arrancar", Checked = cfg.Intro, Location = new Point(S(20), S(174)), AutoSize = true };
-                f.Controls.Add(chkAuto); f.Controls.Add(chkIntro);
-
-                MkLabel(f, "Extras (opcionales)", 20, 212, 300, 9.5f, FontStyle.Bold, Dark);
-                var bNv = MkButton(f, "Repetir ajuste NVIDIA", 20, 240, 230, 30, false);
-                bNv.Enabled = gpu != null && gpu.Vendor == "nvidia";
-                bNv.Click += async (s, e) => { f.Close(); await FixNvidia(true); };
-                var bDef = MkButton(f, "Excluir caché del antivirus", 270, 240, 230, 30, false);
-                bDef.Click += (s, e) => DefenderExclusion();
-                var bFolder = MkButton(f, "Abrir carpeta Larp", 20, 278, 230, 30, false);
-                bFolder.Click += (s, e) => OpenFolder(Core.LarpDir(cfg.InstallDir));
-                var bCtl = MkButton(f, "Editar controles", 270, 278, 230, 30, false);
-                bCtl.Click += (s, e) => EditControls();
-                MkLabel(f, "En el juego: F10 menú de ajustes (gráficos, DLSS/FSR, controles, idioma) · F9 rendimiento · F7 primera persona.", 20, 318, 480, 8.5f, FontStyle.Regular, Muted).Height = S(36);
-
-                var ok = MkButton(f, "Guardar", 290, 380, 100, 32, false);
-                var cancel = MkButton(f, "Cancelar", 400, 380, 100, 32, false);
-                ok.DialogResult = DialogResult.OK; cancel.DialogResult = DialogResult.Cancel;
-                f.AcceptButton = ok; f.CancelButton = cancel;
-                if (f.ShowDialog(this) != DialogResult.OK) return;
-
-                string oldCh = cfg.Channel;
-                cfg.FrameRate = (string)cbFps.SelectedItem;
-                cfg.Memory = memKeys[cbMem.SelectedIndex];
-                cfg.Channel = cbCh.SelectedIndex == 1 ? "pruebas" : "estable";
-                cfg.AutoUpdate = chkAuto.Checked;
-                cfg.Intro = chkIntro.Checked;
-                cfg.Save();
-                ApplyOptions();
-                Core.Log("Opciones guardadas: " + cfg.FrameRate + " fps, memoria " + cfg.Memory + ", versiones " + cfg.Channel + ", auto " + (cfg.AutoUpdate ? "sí" : "no"));
-                if (oldCh != cfg.Channel) { latestKnown = null; var _ = CheckUpdates(false, true); }
-            }
-        }
-
-        void EditControls()
-        {
-            string larp = Core.LarpDir(cfg.InstallDir);
-            string ctl = Path.Combine(larp, "controls.ini");
-            string ex = Path.Combine(larp, "controls.example.ini");
-            try
-            {
-                if (!File.Exists(ctl) && File.Exists(ex)) File.Copy(ex, ctl);
-                Process.Start("notepad.exe", "\"" + ctl + "\"");
-            }
-            catch (Exception e) { Error(e.Message); }
-        }
-
-        void DefenderExclusion()
-        {
-            string dir = Path.Combine(Core.LarpDir(cfg.InstallDir), @"cache\pipelines");
-            if (MessageBox.Show(this, "Opcional. La primera vez se crean unos 75.000 archivos pequeños de caché y el antivirus de Windows los revisa todos (gasta un poco de CPU).\n\n"
-                + "Esto excluye SOLO esta carpeta, que no contiene programas:\n" + dir + "\n\nWindows te pedirá permiso. ¿Continuar?",
-                "Excluir caché del antivirus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            try
-            {
-                Directory.CreateDirectory(dir);
-                string ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-                int? code = Core.RunElevated(ps, "-NoProfile -Command \"Add-MpPreference -ExclusionPath '" + dir.Replace("'", "''") + "'\"");
-                if (code == null) return;
-                if (code == 0) Info("Hecho."); else Error("Windows no aceptó la exclusión (código " + code + "). Puede que uses otro antivirus.");
-            }
-            catch (Exception e) { Error(e.Message); }
-        }
-    }
-
-    // ------------------------------------------------------------------------------------------
     static class Program
     {
         [STAThread]
@@ -1588,6 +865,8 @@ namespace LarpLauncher
 
             if (args.Length >= 1 && args[0] == "--prueba") return SelfTest(args);
             if (args.Length >= 2 && args[0] == "--prueba-autoactualizacion") return SelfUpdateTest(args[1]);
+            if (args.Length >= 4 && args[0] == "--prueba-partidas") return SavesTest(args[1], args[2], args[3]);
+            if (args.Length >= 2 && args[0] == "--captura") return Capture(args[1]);
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -1609,6 +888,88 @@ namespace LarpLauncher
                 try { mutex.ReleaseMutex(); } catch { }
             }
             return 0;
+        }
+
+        // Captura de la ventana principal y de la de partidas (para revisar el diseño sin tocar nada).
+        static int Capture(string pngBase)
+        {
+            Application.EnableVisualStyles();
+            var f = new MainForm { CaptureMode = true, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40) };
+            f.Shown += async (s, e) =>
+            {
+                await Task.Delay(1500);
+                f.CaptureTo(pngBase + "-principal.png");
+                f.CaptureOptions(pngBase + "-opciones.png");
+                f.ShowSetupForCapture();
+                await Task.Delay(500);
+                f.CaptureTo(pngBase + "-config.png");
+                var cfgSet = Config.Load();
+                var p = new PartidasForm(cfgSet.InstallDir, cfgSet.SaveSet, f.UiScale) { StartPosition = FormStartPosition.Manual, Location = new Point(60, 60) };
+                p.Shown += async (s2, e2) =>
+                {
+                    await Task.Delay(1500);
+                    MainForm.ScreenShot(p, pngBase + "-partidas.png");
+                    p.Close();
+                    f.Close();
+                };
+                p.Show(f);
+            };
+            Application.Run(f);
+            return 0;
+        }
+
+        // Prueba del cargador de partidas sobre una carpeta Larp de mentira (no abre el juego).
+        static int SavesTest(string inst, string zip, string log)
+        {
+            Core.LogSink = s => File.AppendAllText(log, s + "\r\n");
+            Func<string, string> data = rel => File.ReadAllText(Path.Combine(Saves.DataSaves(inst), rel));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(Core.LarpDir(inst), "bin"));
+                Saves.EnsureLibrary(inst);
+                var a = Saves.ImportZip(inst, zip, "data");
+                Core.Log("Importada «" + a.Name + "»: " + a.Summary);
+                foreach (var sl in a.Slots) Core.Log("  " + sl.Container + " | " + sl.Display + " | " + sl.WhenText + " | sarc=" + sl.IsSarc + " auto=" + sl.IsAuto);
+                var oldest = a.Games.Last();
+                var b = Saves.FromSlot(inst, a, oldest, "desde el más viejo");
+                Core.Log("FromSlot «" + b.Name + "»: " + b.Summary + " | contenedores " + b.Slots.Count + " (sarc " + b.Games.Count + ")");
+
+                // Jugar con A: el "juego" escribe una versión nueva en data\.
+                Saves.Activate(inst, a.Id);
+                string latest = Saves.ReadSlots(Saves.DataSaves(inst)).Where(x => x.IsSarc).OrderByDescending(x => x.When).First().Dir;
+                string newV = Path.Combine(latest, "v999");
+                Directory.CreateDirectory(newV);
+                File.Copy(Path.Combine(Directory.GetDirectories(latest).First(d => !d.EndsWith("v999")), "manifest"), Path.Combine(newV, "manifest"));
+                File.WriteAllText(Path.Combine(newV, "0"), "progreso nuevo");
+                Directory.CreateDirectory(Path.Combine(latest, "v1000.new"));
+                Saves.SyncBack(inst);
+                bool synced = File.Exists(Path.Combine(a.SavesDir, latest.Substring(Saves.DataSaves(inst).Length + 1), "v999", "0"));
+                bool noNew = !Directory.Exists(Path.Combine(a.SavesDir, latest.Substring(Saves.DataSaves(inst).Length + 1), "v1000.new"));
+
+                // Cambiar a B y volver a A.
+                Saves.Activate(inst, b.Id);
+                int inData = Saves.ReadSlots(Saves.DataSaves(inst)).Count(x => x.IsSarc);
+                Saves.Activate(inst, a.Id);
+                bool back = Directory.GetFiles(Saves.DataSaves(inst), "0", SearchOption.AllDirectories).Any(f => File.ReadAllText(f) == "progreso nuevo");
+
+                // Exportar y reimportar.
+                string ex = Path.Combine(Path.GetDirectoryName(log), "exportada.zip");
+                Saves.Export(Saves.Find(inst, a.Id), ex);
+                var c = Saves.ImportZip(inst, ex, "reimportada");
+                bool roundTrip = c.Slots.Count == a.Slots.Count;
+
+                // Borrar la activa: data\ queda vacía, hay copia, y la lista sigue bien.
+                Saves.Delete(inst, Saves.Find(inst, a.Id));
+                bool deleted = Saves.Find(inst, a.Id) == null && !Directory.Exists(Saves.DataSaves(inst)) && Saves.ActiveId(inst) == "";
+                int backups = Directory.GetDirectories(Path.Combine(Saves.Root(inst), "_copias")).Length;
+
+                Core.Log(string.Format("sync={0} sinNew={1} enDataConB={2} vueltaA={3} exportar={4} borrar={5} copias={6} partidas={7}",
+                    synced, noNew, inData, back, roundTrip, deleted, backups, string.Join(", ", Saves.List(inst).Select(x => x.Name))));
+                bool ok = synced && noNew && inData == 1 && back && roundTrip && deleted && backups >= 2;
+                Core.Log(ok ? "PRUEBA OK" : "PRUEBA FALLIDA");
+                return ok ? 0 : 1;
+            }
+            catch (Exception e) { Core.Log("EXCEPCION: " + e); return 3; }
         }
 
         static int SelfUpdateTest(string log)

@@ -27,6 +27,18 @@ DESPUÉS
 - Última versión del launcher:
   https://github.com/SrCapuchino/larp-launcher/releases/latest
 - Modo Series S: recomendado si tu gráfica tiene menos de 16 GB.
+
+PARTIDAS
+--------
+El juego no tiene menú para elegir partida: siempre sigue por el último
+guardado. El launcher sí: arriba eliges con qué partida juegas.
+- «Partidas» > «Añadir partida»: importa un .zip (como un data.zip),
+  una carpeta, o empieza una partida de cero.
+- «Seguir desde este guardado»: crea una partida nueva que sigue desde
+  un guardado más antiguo. La original no se toca.
+- «Exportar .zip»: para pasarle tu partida a otra persona.
+- Al cerrar el juego, el progreso vuelve a su partida. Antes de cada
+  cambio se hace una copia de seguridad en Larp\partidas\_copias.
 - En el juego: F10 ajustes, F9 rendimiento, F7 primera persona.
 - Si el juego se cierra con un error, el launcher te dice qué hacer y
   puede crear un informe de errores.
