@@ -1,0 +1,7 @@
+*.exe
+*.ini
+*.log
+*.old
+*.new
+Larp/
+Larp-descarga/

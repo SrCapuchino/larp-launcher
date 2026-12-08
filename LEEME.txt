@@ -1,0 +1,35 @@
+LARP LAUNCHER  (lanzador no oficial para LarpCity)
+==================================================
+
+No hay que instalar nada. Este programa es portable: ponlo en la carpeta
+que quieras (por ejemplo D:\Juegos\Larp Launcher) y ábrelo.
+
+LA PRIMERA VEZ
+--------------
+1. Abre LarpLauncher.exe.
+   Si Windows dice «Windows protegió su PC», pulsa «Más información» y
+   luego «Ejecutar de todas formas».
+2. Paso 1: elige dónde instalar (por defecto, esta misma carpeta).
+3. Paso 2: elige la carpeta de tu juego. Vale una carpeta de más arriba:
+   el launcher busca el juego dentro.
+4. Pulsa «Instalar y preparar todo». Descarga LarpCity (unos 130 MB)
+   desde su página oficial: https://github.com/larpcity/larp/releases
+5. Con una tarjeta NVIDIA te pedirá permiso de administrador una vez para
+   un ajuste del driver. Pulsa «Sí».
+6. Pulsa JUGAR.
+   La primera partida tarda 30-60 minutos en preparar los gráficos (barra
+   arriba). No lo cierres. Las siguientes veces arranca rápido.
+
+DESPUÉS
+-------
+- Abre el launcher y pulsa JUGAR. Al abrirlo se actualiza solo (el
+  launcher y LarpCity). Tus partidas, ajustes y caché nunca se borran.
+- Última versión del launcher:
+  https://github.com/SrCapuchino/larp-launcher/releases/latest
+- Modo Series S: recomendado si tu gráfica tiene menos de 16 GB.
+- En el juego: F10 ajustes, F9 rendimiento, F7 primera persona.
+- Si el juego se cierra con un error, el launcher te dice qué hacer y
+  puede crear un informe de errores.
+
+Tus partidas están en  Larp\data  (botón «Mis partidas»).
+No contiene ni descarga archivos del juego: necesitas tu propia copia.
