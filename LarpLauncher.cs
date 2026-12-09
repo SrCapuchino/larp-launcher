@@ -13,7 +13,7 @@
 //   4. JUGAR arranca bin\launch.ps1 del propio paquete, igual que series-s.cmd / series-x.cmd.
 //   5. Al abrirse se actualiza a sí mismo desde github.com/SrCapuchino/larp-launcher (Releases, asset
 //      LarpLauncher.exe) y después (y antes de jugar si hace rato) busca versión nueva de LarpCity y la instala sola, sin tocar
-//      partidas (data\), caché de shaders (cache\), logs, mods, controls.ini ni game-dir.txt;
+//      partidas (data\), caché de shaders (cache\), logs, mods, estadisticas, controls.ini ni game-dir.txt;
 //      options.ini se fusiona (se conservan tus valores).
 //
 // Modo de prueba sin interfaz (no abre el juego):
@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Larp Launcher")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para LarpCity")]
 [assembly: System.Reflection.AssemblyProduct("Larp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
 
 namespace LarpLauncher
 {
@@ -553,7 +553,7 @@ namespace LarpLauncher
         {
             string r = rel.Replace('\\', '/').ToLowerInvariant();
             return r == "controls.ini" || r == "game-dir.txt" || r == "options.ini"
-                || r.StartsWith("data/") || r.StartsWith("partidas/") || r.StartsWith("cache/") || r.StartsWith("logs/") || r.StartsWith("mods/");
+                || r.StartsWith("data/") || r.StartsWith("partidas/") || r.StartsWith("cache/") || r.StartsWith("logs/") || r.StartsWith("mods/") || r.StartsWith("estadisticas/");
         }
 
         // Carpetas que son entera del paquete: se vacían antes de actualizar para que no queden restos viejos.
@@ -1089,6 +1089,7 @@ namespace LarpLauncher
 
             if (args.Length >= 2 && args[0] == "--icono") return Gui.WriteIcon(args[1]);
             if (args.Length >= 3 && args[0] == "--prueba-mods") return ModsTest(args[1], args[2]);
+            if (args.Length >= 3 && args[0] == "--prueba-estadisticas") return StatsTest(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--prueba-arranque") return LaunchScriptTest(args[1], args[2]);
 
             bool created;
@@ -1159,6 +1160,34 @@ namespace LarpLauncher
 
         // Capturas de cada página (para revisar el diseño sin tocar nada): <base>-inicio.png, -partidas.png...
         // Prueba de los mods sobre una carpeta Larp de mentira: descarga, activa, ajusta, quita y respeta un archivo ajeno.
+        // Prueba de las estadísticas sobre una copia de Larp (no abre el juego): <inst> con partidas, data y LarpLauncher.log al lado.
+        static int StatsTest(string inst, string log)
+        {
+            Core.LogSink = s => File.AppendAllText(log, s + "\r\n");
+            string launcherLog = Path.Combine(inst, "LarpLauncher.log");
+            try
+            {
+                var d = Stats.Refresh(inst, launcherLog, true, null, () => 0, true);
+                Core.Log("sesiones=" + d.Plays.Count + " total=" + Stats.Duration(d.Total) + " cierres=" + d.Crashes);
+                foreach (var p in d.Plays) Core.Log("  " + p.Start.ToString("s") + " " + Stats.Duration(p.Length) + " codigo=" + p.Exit + " partida=" + p.SetName + " (" + p.SetId + ") " + p.Source);
+                Core.Log("misiones propias=" + d.OwnMissionCount + " de " + d.Missions.Count);
+                foreach (var m in d.Missions) Core.Log("  " + m.When.ToString("s") + " [" + m.SetId + "] " + m.Title + (m.Imported ? " (importada)" : ""));
+                Core.Log("fotos=" + d.Photos.Count);
+                foreach (var t in d.Trophies) Core.Log("  " + (t.Done ? "SI " : "no ") + t.Id + " " + t.Have.ToString("0.##") + "/" + t.Need);
+                Core.Log("nuevos=" + d.NewlyUnlocked.Count);
+                var ps = Saves.List(inst).OrderByDescending(x => x.Created).First();
+                int noted = Stats.NoteSaves(inst, ps.Id, ps.Created);
+                Core.Log("OK    cabeceras leidas en juego: " + noted + " nuevas (partida " + ps.Name + ")");
+                var d2 = Stats.Refresh(inst, launcherLog, true, null, () => 0, true);
+                Core.Log((d2.NewlyUnlocked.Count == 0 && d2.Plays.Count == d.Plays.Count && d2.Photos.Count == d.Photos.Count ? "OK    " : "FALLO ") + "segunda pasada igual (nuevos=" + d2.NewlyUnlocked.Count + ")");
+                Stats.Record(inst, launcherLog, new PlayRecord { Start = DateTime.Now.AddHours(-3.5), End = DateTime.Now, SetId = "x", SetName = "Prueba", Target = 30, AvgFps = 30, LowFps = 29, PlaySec = 3600, Compiled = true });
+                var d3 = Stats.Refresh(inst, launcherLog, true, null, () => 1, true);
+                Core.Log((d3.Plays.Count == d.Plays.Count + 1 ? "OK    " : "FALLO ") + "sesion apuntada; nuevos: " + string.Join(", ", d3.NewlyUnlocked.Select(t => t.Name)));
+                return 0;
+            }
+            catch (Exception e) { Core.Log("ERROR " + e); return 1; }
+        }
+
         static int ModsTest(string inst, string log)
         {
             Core.LogSink = s => File.AppendAllText(log, s + "\r\n");

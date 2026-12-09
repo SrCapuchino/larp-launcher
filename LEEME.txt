@@ -47,6 +47,15 @@ Opcionales. En «Mods» pulsa «Instalar y activar»; se ponen al pulsar
 Para quitar uno, pulsa «Quitar» y sigue los pasos: algunos dejan cosas
 en la partida si se quitan de golpe.
 
+ESTADÍSTICAS
+------------
+Horas jugadas, sesiones, misiones por las que has pasado, las fotos del
+móvil del juego y una vitrina de trofeos del launcher. Las fotos se copian
+a Larp\estadisticas\fotos para que no se pierdan. Los trofeos son del
+launcher, no de Xbox: los logros de Xbox no se pueden conseguir fuera de
+una consola. El progreso interno del juego (especies, coleccionables, %)
+va cifrado en el guardado y no se puede leer.
+
 PARTIDAS
 --------
 El juego no tiene menú para elegir partida: siempre sigue por el último

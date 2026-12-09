@@ -104,6 +104,10 @@ namespace LarpLauncher
             var navPanel = new StackPanel { Margin = new Thickness(12, 0, 12, 0) };
             AddNav(navPanel, "inicio", "Inicio", "M3,9 L9,3.5 L15,9 M5,7.8 V15 H13 V7.8");
             AddNav(navPanel, "partidas", "Partidas", "M4.5,2.5 H13.5 V15.5 L9,12 L4.5,15.5 Z");
+            AddNav(navPanel, "estadisticas", "Estadísticas", "M3.5,15.5 V10.5 M7.5,15.5 V5.5 M11.5,15.5 V8.5 M15.5,15.5 V2.5");
+            // Punto ámbar junto a «Estadísticas» cuando hay trofeos nuevos sin ver.
+            statsDot = new Ellipse { Width = 7, Height = 7, Fill = Gui.B("Sodium"), Margin = new Thickness(10, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+            ((Panel)nav["estadisticas"].Content).Children.Add(statsDot);
             AddNav(navPanel, "mods", "Mods", "M2.5,9.5 H8 V15.5 H2.5 Z M10,9.5 H15.5 V15.5 H10 Z M6.25,2.5 H11.75 V8 H6.25 Z");
             AddNav(navPanel, "graficos", "Gráficos", "M3,5 H15 M3,9.5 H15 M3,14 H15 M6.5,3.2 V6.8 M11.5,7.7 V11.3 M8,12.2 V15.8");
             AddNav(navPanel, "rendimiento", "Rendimiento", "M2.5,14 A6.5,6.5 0 1 1 15.5,14 M9,14 L12,8.5");
@@ -171,6 +175,7 @@ namespace LarpLauncher
             {
                 case "partidas": view = SavesPage(); break;
                 case "mods": view = ModsPage(); break;
+                case "estadisticas": view = StatsPage(); break;
                 case "graficos": view = GraphicsPage(); break;
                 case "rendimiento": view = PerformancePage(); break;
                 case "ajustes": view = SettingsPage(); break;
@@ -242,6 +247,7 @@ namespace LarpLauncher
                 PrepareSaves();
                 LoadLastSession();
                 ShowPage("inicio");
+                _ = RefreshStats();
                 if (cfg.AutoUpdate) await CheckUpdates(true, false);
                 await RefreshNvidia();
             }
@@ -252,7 +258,7 @@ namespace LarpLauncher
         async Task CaptureAll()
         {
             LoadLastSession();
-            foreach (var p in new[] { "inicio", "partidas", "mods", "graficos", "rendimiento", "ajustes", "setup" })
+            foreach (var p in new[] { "inicio", "partidas", "estadisticas", "mods", "graficos", "rendimiento", "ajustes", "setup" })
             {
                 ShowPage(p);
                 await Task.Delay(700);
@@ -260,6 +266,12 @@ namespace LarpLauncher
                 var sv = FindScroll(host.Content as DependencyObject);
                 if (sv != null && sv.ScrollableHeight > 10)
                 {
+                    if (sv.ScrollableHeight > sv.ViewportHeight)
+                    {
+                        sv.ScrollToVerticalOffset(sv.ScrollableHeight / 2);
+                        await Task.Delay(400);
+                        Gui.SavePng(root, CaptureBase + "-" + p + "-medio.png");
+                    }
                     sv.ScrollToEnd();
                     await Task.Delay(400);
                     Gui.SavePng(root, CaptureBase + "-" + p + "-abajo.png");
@@ -494,6 +506,7 @@ namespace LarpLauncher
             bool seriesS = cfg.Console != "x";
             var extras = new Dictionary<string, string>(cfg.Env);
             Core.Log("Arrancando como Xbox Series " + (seriesS ? "S" : "X"));
+            DateTime started = DateTime.Now;
             try { launch = await Task.Run(() => Core.StartGame(inst, seriesS, cfg.Intro, extras)); }
             catch (Exception ex) { Info("No se ha podido arrancar", ex.Message); return; }
             if (!launch.Direct && extras.Count > 0)
@@ -506,6 +519,10 @@ namespace LarpLauncher
             Status(firstBuild ? "Jugando. Preparando los gráficos por primera vez." : "Jugando.", -1);
             if (!cfg.FirstPlayDone) { cfg.FirstPlayDone = true; cfg.Save(); }
             if (page == "inicio") ShowPage("inicio");
+            var playSet = Saves.Find(inst, setId);
+            playSetId = playSet != null ? playSet.Id : null;
+            playSetCreated = playSet != null ? playSet.Created : DateTime.MinValue;
+            peekTicks = 0;
             liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             liveTimer.Tick += (s, e) => PollLive();
             liveTimer.Start();
@@ -526,6 +543,8 @@ namespace LarpLauncher
             try { await Task.Run(() => Saves.SyncBack(inst)); }
             catch (Exception e) { Core.Log("Partidas: no pude copiar el progreso a su partida: " + e.Message + " (sigue en Larp\\data)"); }
             LoadLastSession();
+            RecordPlay(started, code, setId);
+            var newTrophies = (await RefreshStats() ?? new StatsData()).NewlyUnlocked;
             ShowPage(page == "setup" ? "inicio" : page);
 
             if (code != 0 && !killedByUser)
@@ -533,8 +552,14 @@ namespace LarpLauncher
                 string advice = code == 1 ? "No se ha podido arrancar. El motivo está en el registro (Ajustes, Ver registro)." : Core.ExitAdvice(code, hw.Gpu);
                 if (Confirm("El juego se ha cerrado", advice + "\n\n¿Creo un informe de errores para pedir ayuda?", "Crear informe", "No")) await ZipLogs();
             }
-            else if (lastSession != null && lastSession.HasPlay)
-                Status("Partida terminada: " + lastSession.AvgFps.ToString("0") + " fps de media. Mira Rendimiento para ver si conviene cambiar algo.", 0);
+            else
+            {
+                string msg = lastSession != null && lastSession.HasPlay ? "Partida terminada: " + lastSession.AvgFps.ToString("0") + " fps de media." : "";
+                if (newTrophies.Count > 0)
+                    msg += (msg == "" ? "" : " ") + (newTrophies.Count == 1 ? "Trofeo nuevo: " : "Trofeos nuevos: ") + string.Join(", ", newTrophies.Select(t => t.Name)) + ". Míralo en Estadísticas.";
+                else if (msg != "") msg += " Mira Rendimiento para ver si conviene cambiar algo.";
+                if (msg != "") Status(msg, 0);
+            }
             if (cfg.AutoUpdate && latestKnown != null && latestKnown.Tag != Core.InstalledTag(cfg.InstallDir)) await CheckUpdates(true, false);
         }
 
@@ -553,6 +578,7 @@ namespace LarpLauncher
                 Status(string.Format(SaveSet.Es, "Jugando: {0:0} fps, gráfica al {1} %, memoria de vídeo {2} de {3}.", x.Fps, x.Busy, Analysis.Mb(x.VramUsed), Analysis.Mb(x.VramBudget)), -1);
             }
             UpdateHomeLive();
+            PeekSaves();
         }
 
         void StopGame()
