@@ -18,6 +18,7 @@ El launcher se actualiza solo, y también LarpCity, cada vez que lo abres. Tus p
 ## Qué hace
 
 - Descarga el paquete oficial de LarpCity que va con tu gráfica (NVIDIA o AMD) desde sus [Releases](https://github.com/larpcity/larp/releases) y comprueba su SHA-256.
+- **Versiones de LarpCity** (Ajustes): *Con arreglos*, por defecto, pone la de número más alto entre estables, versiones de arreglos que salen como pre-release y candidatas (`-rc.N`), sin las builds de diagnóstico (`-testN`). *Estables* solo pone la marcada como «Latest» y *De pruebas*, la última publicada. Antes de actualizar lee en las notas de la versión («Shader cache impact») si vuelve a preparar los gráficos desde la que tienes y, si es así, pregunta. En Ajustes se puede volver a la versión anterior; la que falló no se reinstala hasta que salga una más nueva.
 - Configura la carpeta del juego, aplica el ajuste del driver de NVIDIA (`nv-profile`) y marca la gráfica de alto rendimiento en los portátiles.
 - Arranca LarpCity igual que su `launch.ps1` (lee sus variables y argumentos), en modo Series S o Series X, y añade las opciones avanzadas que elijas. Si una versión trae un `launch.ps1` que no sabe reproducir, usa el script tal cual.
 - **Gráficos:** perfiles (Mínimo, Bajo, Equilibrado, Alto, Ultra) y cada ajuste por separado: los de `settings.ini` (los mismos del menú F10), los de `options.ini` y variables `LARP_*` al arrancar.
@@ -35,4 +36,5 @@ El launcher se actualiza solo, y también LarpCity, cada vez que lo abres. Tus p
 - `LarpLauncher.exe --prueba-arranque <carpetaInstalación> <log>` dice si el launcher sabe reproducir el `launch.ps1` instalado.
 - `.\publicar.ps1 1.0.1 "cambios"` publica una versión nueva. Hace falta [GitHub CLI](https://cli.github.com/) con la sesión iniciada.
 - `LarpLauncher.exe --prueba <carpetaInstalación> <carpetaJuego> <log>` prueba la instalación y la actualización sin abrir el juego.
+- `LarpLauncher.exe --prueba-canales <carpetaDePrueba> <salida>` comprueba contra GitHub qué versión elige cada canal, cómo lee el impacto en los gráficos y el paso del ini viejo.
 - `LarpLauncher.exe --preparar <carpetaJuego> <log> [partida.zip nombre]` hace lo mismo que «Instalar y preparar» sin ventana, junto al exe, y si se le da importa una partida y la deja elegida.

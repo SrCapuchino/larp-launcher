@@ -29,6 +29,7 @@ namespace LarpLauncher
         bool busy, playing, restarting;
         DateTime lastCheck = DateTime.MinValue;
         Release latestKnown;
+        string declinedTag = "";       // versión de LarpCity que el usuario ha dejado «para luego» mientras el launcher siga abierto
         int nvHeap = -2;                 // -2 sin comprobar, -1 no se sabe, 0 sin poner, MB si está
         Core.Launch launch;
         bool killedByUser;
@@ -339,7 +340,7 @@ namespace LarpLauncher
                 {
                     Status("Buscando la última versión en GitHub", -1);
                     string flavor = Core.Flavor(hw.Gpu);
-                    var rel = await Task.Run(() => Core.FindRelease(flavor, cfg.Channel == "pruebas"));
+                    var rel = await Task.Run(() => Core.FindRelease(flavor, cfg.Channel));
                     Core.Log("Versión elegida: " + rel.Tag + " (" + rel.AssetName + ")");
                     await Task.Run(() => Core.Install(rel, inst, Status, false));
                     latestKnown = rel;
@@ -413,25 +414,57 @@ namespace LarpLauncher
             {
                 Status("Buscando actualizaciones de LarpCity", -1);
                 string flavor = Core.Flavor(hw.Gpu);
-                bool test = cfg.Channel == "pruebas";
-                var rel = await Task.Run(() => Core.FindRelease(flavor, test));
+                var rel = await Task.Run(() => Core.FindRelease(flavor, cfg.Channel));
                 lastCheck = DateTime.Now;
-                latestKnown = rel;
                 string have = Core.InstalledTag(cfg.InstallDir);
+
+                // La versión de la que se volvió atrás no se pone otra vez hasta que salga una más nueva.
+                if (cfg.SkipTag != "")
+                {
+                    if (rel.Tag != have && Core.CompareVersions(rel.Tag, cfg.SkipTag) <= 0)
+                    {
+                        latestKnown = null;
+                        if (manual) Info("Te quedas en la " + have, "Volviste atrás desde la " + cfg.SkipTag + " y todavía no ha salido una más nueva. En Ajustes puedes probar la " + cfg.SkipTag + " otra vez.");
+                        return false;
+                    }
+                    Core.Log("Ya hay una versión más nueva que la " + cfg.SkipTag + ", de la que volviste: la " + rel.Tag + ".");
+                    cfg.SkipTag = ""; cfg.Save();
+                }
+
+                latestKnown = rel;
                 if (rel.Tag == have) { if (manual) Info("Estás al día", "Tienes la última versión de LarpCity, la " + have + "."); return false; }
                 if (Core.LarpRunning()) { Core.Log("Hay una versión nueva, la " + rel.Tag + ". Se instala cuando cierres el juego."); return false; }
-                if (manual && !Confirm("Hay una versión nueva", "LarpCity " + rel.Tag + " (tienes " + (have == "" ? "una desconocida" : "la " + have) + ").\n\nTus partidas, ajustes y gráficos ya preparados se quedan como están.", "Actualizar")) return false;
 
-                Core.Log("Actualizando de " + (have == "" ? "?" : have) + " a " + rel.Tag);
+                var impact = Core.CacheImpactFrom(rel.Notes, have);
+                string what = "LarpCity " + rel.Tag + (rel.Pre ? ", " + ReleaseKind(rel.Tag) : "") + ". Tienes " + (have == "" ? "una versión desconocida" : "la " + have) + ".\n\n"
+                    + ImpactText(impact) + "\n\nTus partidas y ajustes no se tocan. Si te va peor, en Ajustes puedes volver a la " + (have == "" ? "anterior" : have) + ".";
+                if (manual)
+                {
+                    if (!Confirm("Hay una versión nueva", what, "Actualizar")) return false;
+                }
+                else if (impact != ShaderImpact.None)
+                {
+                    // Actualizar solo, pero sin que te toque esperar a los gráficos sin haberlo elegido.
+                    if (declinedTag == rel.Tag) return false;
+                    if (!Confirm("Hay una versión nueva", what, "Actualizar", "Ahora no"))
+                    {
+                        declinedTag = rel.Tag;
+                        Core.Log("La " + rel.Tag + " queda para luego.");
+                        return false;
+                    }
+                }
+
+                Core.Log("Actualizando de " + (have == "" ? "?" : have) + " a " + rel.Tag + " (gráficos: " + impact + ")");
                 string inst = cfg.InstallDir;
                 await Task.Run(() => Core.Install(rel, inst, Status, false));
+                if (have != "" && have != rel.Tag) { cfg.PrevTag = have; cfg.Save(); }
                 Core.WriteGameDir(inst, cfg.GameDir);
                 ApplyOptions();
                 RefreshSide();
-                string impact = Core.CacheImpact(inst);
-                if (impact == "FULL")
+                if (impact == ShaderImpact.Rebuild)
                     Info("LarpCity actualizado a la " + rel.Tag, "Esta versión vuelve a preparar los gráficos: la próxima vez tardará en arrancar, como la primera. Es normal; el launcher te enseña el progreso.");
-                else if (!silent || manual) Info("LarpCity actualizado", "Ya tienes la " + rel.Tag + ".");
+                else if (!silent || manual) Info("LarpCity actualizado", "Ya tienes la " + rel.Tag + "." + (impact == ShaderImpact.None ? " No hace falta volver a preparar los gráficos." : ""));
+                else Core.Log("LarpCity actualizado a la " + rel.Tag + " sin volver a preparar los gráficos.");
                 return true;
             }
             catch (Exception ex)
@@ -445,6 +478,68 @@ namespace LarpLauncher
                 SetBusy(false);
                 if (page == "inicio" || page == "ajustes") ShowPage(page);
             }
+        }
+
+        static string ImpactText(ShaderImpact impact)
+        {
+            switch (impact)
+            {
+                case ShaderImpact.None: return "No vuelve a preparar los gráficos: el primer arranque solo tarda un poco más.";
+                case ShaderImpact.Rebuild: return "Vuelve a preparar los gráficos: el primer arranque tardará, como la primera vez.";
+                default: return "Sus notas no dicen si vuelve a preparar los gráficos: puede que el primer arranque tarde.";
+            }
+        }
+
+        static string ReleaseKind(string tag)
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(tag, @"rc\.?\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "candidata (casi lista, con arreglos)"
+                : Core.IsDiagnosticBuild(tag) ? "build de diagnóstico" : "versión de arreglos";
+        }
+
+        // Volver a la versión de LarpCity que había antes de la última actualización.
+        async Task RollBack()
+        {
+            string have = Core.InstalledTag(cfg.InstallDir), prev = cfg.PrevTag;
+            if (busy || prev == "" || prev == have) return;
+            if (playing || Core.LarpRunning()) { Info("El juego está abierto", "Ciérralo antes de cambiar de versión."); return; }
+            if (!Confirm("Volver a la " + prev, "Vuelvo a poner LarpCity " + prev + ". La " + have + " no se volverá a instalar sola hasta que salga una más nueva.\n\n"
+                + "Tus partidas y ajustes no se tocan. Puede que el primer arranque tarde más mientras se ajustan los gráficos.", "Volver a la " + prev, "Cancelar")) return;
+            SetBusy(true);
+            try
+            {
+                Status("Buscando la " + prev + " en GitHub", -1);
+                string flavor = Core.Flavor(hw.Gpu);
+                var rel = await Task.Run(() => Core.FindReleaseByTag(prev, flavor));
+                if (rel == null) throw new Exception("La " + prev + " ya no está en GitHub para tu gráfica.");
+                string inst = cfg.InstallDir;
+                await Task.Run(() => Core.Install(rel, inst, Status, false));
+                Core.WriteGameDir(inst, cfg.GameDir);
+                ApplyOptions();
+                cfg.SkipTag = have; cfg.PrevTag = ""; cfg.Save();
+                latestKnown = null;
+                Core.Log("Vuelta atrás: de " + have + " a " + prev + ". La " + have + " no se reinstala hasta que salga una más nueva.");
+                RefreshSide();
+                Info("Has vuelto a la " + prev, "La " + have + " no se volverá a instalar sola. Cuando salga una versión más nueva, sí.");
+            }
+            catch (Exception ex)
+            {
+                Core.Log("No se pudo volver a la " + prev + ": " + ex.Message);
+                Info("No se ha podido volver a la " + prev, ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+                if (page == "inicio" || page == "ajustes") ShowPage(page);
+            }
+        }
+
+        // Quitar el «no la vuelvas a poner» de una versión de la que se volvió atrás, e instalarla.
+        async Task RetrySkipped()
+        {
+            if (busy) return;
+            Core.Log("Probar otra vez la " + cfg.SkipTag + ".");
+            cfg.SkipTag = ""; cfg.Save();
+            await CheckUpdates(false, true);
         }
 
         // ---------- jugar ----------

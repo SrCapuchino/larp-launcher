@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Larp Launcher")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para LarpCity")]
 [assembly: System.Reflection.AssemblyProduct("Larp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.4.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
 
 namespace LarpLauncher
 {
@@ -53,7 +53,9 @@ namespace LarpLauncher
     {
         public string InstallDir = "";
         public string GameDir = "";
-        public string Channel = "estable";     // estable | pruebas
+        public string Channel = "arreglos";    // estable | arreglos | pruebas (ver Core.FindRelease)
+        public string PrevTag = "";            // versión de LarpCity que había antes de la última actualización (para volver)
+        public string SkipTag = "";            // versión que falló y de la que se volvió: no se reinstala hasta que salga otra más nueva
         public string Console = "";            // "" = el recomendado, s, x
         public string FrameRate = "60";        // 30 | 40 | 60
         public string Memory = "auto";         // auto | default | número de MB (stream_budget)
@@ -82,11 +84,14 @@ namespace LarpLauncher
             return Path.Combine(alt, "LarpLauncher.ini");
         }
 
-        public static Config Load()
+        public static Config Load() { return LoadFrom(Locate()); }
+
+        public static Config LoadFrom(string path)
         {
             var c = new Config();
-            c.FilePath = Locate();
+            c.FilePath = path;
             if (!File.Exists(c.FilePath)) return c;
+            bool seenChannel = false;
             foreach (string raw in File.ReadAllLines(c.FilePath, Encoding.UTF8))
             {
                 int eq = raw.IndexOf('=');
@@ -97,7 +102,12 @@ namespace LarpLauncher
                 {
                     case "carpeta_instalacion": c.InstallDir = v; break;
                     case "carpeta_juego": c.GameDir = v; break;
-                    case "canal": c.Channel = v == "pruebas" ? "pruebas" : "estable"; break;
+                    // «canal» es de antes de la v1.5.0, cuando solo había estables y pruebas: quien estaba en estables
+                    // pasa a «con arreglos», el nuevo por defecto. Desde entonces se guarda en «canal_larp».
+                    case "canal": if (!seenChannel) c.Channel = v == "pruebas" ? "pruebas" : "arreglos"; break;
+                    case "canal_larp": seenChannel = true; c.Channel = v == "pruebas" || v == "estable" ? v : "arreglos"; break;
+                    case "version_anterior": c.PrevTag = v; break;
+                    case "saltar_version": c.SkipTag = v; break;
                     case "consola": c.Console = (v == "s" || v == "x") ? v : ""; break;
                     case "fps": if (v == "30" || v == "40" || v == "60") c.FrameRate = v; break;
                     case "memoria": if (MemoryValues.Contains(v)) c.Memory = v; break;
@@ -122,7 +132,9 @@ namespace LarpLauncher
             sb.AppendLine("; Ajustes de Larp Launcher. Se pueden cambiar desde el propio launcher.");
             sb.AppendLine("carpeta_instalacion = " + InstallDir);
             sb.AppendLine("carpeta_juego = " + GameDir);
-            sb.AppendLine("canal = " + Channel);
+            sb.AppendLine("canal_larp = " + Channel);
+            sb.AppendLine("version_anterior = " + PrevTag);
+            sb.AppendLine("saltar_version = " + SkipTag);
             sb.AppendLine("consola = " + Console);
             sb.AppendLine("fps = " + FrameRate);
             sb.AppendLine("memoria = " + Memory);
@@ -169,10 +181,13 @@ namespace LarpLauncher
 
     class Release
     {
-        public string Tag = "", Title = "", Url = "", AssetName = "", Sha256 = "", Published = "";
+        public string Tag = "", Title = "", Url = "", AssetName = "", Sha256 = "", Published = "", Notes = "";
         public long Size;
         public bool Pre;
     }
+
+    // Lo que una versión de LarpCity le hace a los gráficos ya preparados, según sus notas.
+    enum ShaderImpact { Unknown, None, Rebuild }
 
     class SelfUpdate
     {
@@ -410,6 +425,7 @@ namespace LarpLauncher
                 rel.Title = Str(r, "name");
                 rel.Pre = r.ContainsKey("prerelease") && (bool)r["prerelease"];
                 rel.Published = Str(r, "published_at");
+                rel.Notes = Str(r, "body");
                 rel.AssetName = Str(a, "name");
                 rel.Url = Str(a, "browser_download_url");
                 rel.Size = a.ContainsKey("size") ? Convert.ToInt64(a["size"]) : 0;
@@ -420,11 +436,15 @@ namespace LarpLauncher
             return null;
         }
 
-        // flavor: nvidia | amd | arc. pruebas: también pre-releases (release candidates y builds de prueba).
+        // La versión de LarpCity que toca según el canal. flavor: nvidia | amd | arc.
+        //   estable:  la que LarpCity marca como «Latest» (solo las versiones grandes).
+        //   arreglos: la de número más alto entre estables, versiones de arreglos que salen como pre-release (v1.2.5)
+        //             y candidatas (-rc.N). Sin las builds de diagnóstico (-testN), que son para un fallo concreto.
+        //   pruebas:  la última que se haya publicado, sea lo que sea.
         // Desde la v1.3.0 la versión estable ("latest") trae NVIDIA y AMD juntas. Intel Arc solo sale de prueba.
-        public static Release FindRelease(string flavor, bool pruebas)
+        public static Release FindRelease(string flavor, string channel)
         {
-            if (!pruebas)
+            if (channel == "estable")
             {
                 var latest = FromJson(Json(GetString(Api + "/releases/latest")) as Dictionary<string, object>, flavor);
                 if (latest != null) return latest;
@@ -437,11 +457,98 @@ namespace LarpLauncher
                 var rel = FromJson(o as Dictionary<string, object>, flavor);
                 if (rel != null) found.Add(rel);
             }
-            var newest = found.OrderByDescending(x => x.Published, StringComparer.Ordinal);
+            var newest = found.OrderByDescending(x => x.Published, StringComparer.Ordinal).ToList();
+            Release best;
+            if (channel == "pruebas") best = newest.FirstOrDefault();
+            else if (channel == "arreglos")
+            {
+                best = newest.Where(x => !IsDiagnosticBuild(x.Tag))
+                    .OrderByDescending(x => VersionKey(x.Tag), VersionComparer).ThenByDescending(x => x.Published, StringComparer.Ordinal)
+                    .FirstOrDefault();
+            }
             // Estable sin paquete en "latest": la estable más nueva; si no hay ninguna (Arc), la prueba más nueva.
-            var best = pruebas ? newest.FirstOrDefault() : (newest.FirstOrDefault(x => !x.Pre) ?? newest.FirstOrDefault());
+            else best = newest.FirstOrDefault(x => !x.Pre) ?? newest.FirstOrDefault();
             if (best == null) throw new Exception("No encontré ningún paquete para Windows " + FlavorName(flavor) + " en GitHub.");
             return best;
+        }
+
+        // Una versión concreta, para volver a ella. null si ya no está en GitHub o no trae paquete para esta gráfica.
+        public static Release FindReleaseByTag(string tag, string flavor)
+        {
+            return FromJson(Json(GetString(Api + "/releases/tags/" + Uri.EscapeDataString(tag))) as Dictionary<string, object>, flavor);
+        }
+
+        // Builds de diagnóstico: «v1.3.1-rc.3-test1», «… [Test build]». Se hacen para seguir un fallo concreto.
+        public static bool IsDiagnosticBuild(string tag)
+        {
+            return Regex.IsMatch(tag, @"-test\d*$|\btest\d*\b", RegexOptions.IgnoreCase);
+        }
+
+        // Clave para ordenar versiones: mayor, menor, parche; luego la final va por delante de sus candidatas,
+        // y entre candidatas o arreglos de una misma versión («-rc.3», «-amd.2») gana el número más alto.
+        public static int[] VersionKey(string tag)
+        {
+            var m = Regex.Match(tag ?? "", @"^v?(\d+)\.(\d+)\.(\d+)(.*)$");
+            if (!m.Success) return new[] { -1, -1, -1, -1, -1 };
+            string rest = m.Groups[4].Value;
+            var rc = Regex.Match(rest, @"rc\.?(\d+)", RegexOptions.IgnoreCase);
+            var extra = Regex.Match(rest, @"\.(\d+)$");
+            return new[] { int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value),
+                rc.Success ? 0 : 1, rc.Success ? int.Parse(rc.Groups[1].Value) : extra.Success ? int.Parse(extra.Groups[1].Value) : 0 };
+        }
+
+        public static readonly IComparer<int[]> VersionComparer = Comparer<int[]>.Create((a, b) =>
+        {
+            for (int i = 0; i < Math.Min(a.Length, b.Length); i++) if (a[i] != b[i]) return a[i].CompareTo(b[i]);
+            return 0;
+        });
+
+        public static int CompareVersions(string a, string b) { return VersionComparer.Compare(VersionKey(a), VersionKey(b)); }
+
+        // Qué le hace a los gráficos ya preparados pasar de «from» a esta versión. Lo dicen las notas de cada versión,
+        // en «### Shader cache impact», con una línea por origen:
+        //   - **Coming from `v1.3.1-rc.2`:** NONE. Nothing is translated again…
+        //   - **Coming from `v1.3.0-rc.1`, `v1.3.0-amd-rc.1/rc.2` or `v1.3.0-linux-rc.1`: NONE.** No shader…
+        //   - **Coming from `v1.2.x`:** FULL, once…
+        public static ShaderImpact CacheImpactFrom(string notes, string from)
+        {
+            if (string.IsNullOrEmpty(notes) || string.IsNullOrEmpty(from)) return ShaderImpact.Unknown;
+            var sec = Regex.Match(notes, @"^#+\s*Shader cache impact\s*$(.*?)(?=^#|\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase);
+            if (!sec.Success) return ShaderImpact.Unknown;
+            foreach (string raw in sec.Groups[1].Value.Split('\n'))
+            {
+                string line = raw.Replace("**", "").Trim();
+                // Las versiones de origen van seguidas al principio («`a`, `b` or `c`:»); lo que sigue es el veredicto,
+                // que puede nombrar otras cosas entre comillas (`larp.exe`) que no son versiones.
+                var m = Regex.Match(line, @"^-\s*Coming from\s+((?:`[^`]+`[\s,]*(?:or\s+|and\s+)?)+):?\s*(.*)$", RegexOptions.IgnoreCase);
+                if (!m.Success) continue;
+                var tags = Regex.Matches(m.Groups[1].Value, "`([^`]+)`").Cast<Match>().Select(t => t.Groups[1].Value).ToList();
+                if (!tags.Any(t => TagMatches(t, from))) continue;
+                string verdict = m.Groups[2].Value.TrimStart(' ', ':', ',', '.', ')').Trim();
+                if (verdict.StartsWith("NONE", StringComparison.OrdinalIgnoreCase)) return ShaderImpact.None;
+                return ShaderImpact.Rebuild;    // FULL, o «every shader is translated again», o pipelines que se rehacen
+            }
+            return ShaderImpact.Unknown;
+        }
+
+        // «v1.3.1-rc.2» con «v1.3.1-rc.2»; «v1.2.x» con cualquier v1.2; «v1.3.0-amd-rc.1/rc.2» con rc.1 y rc.2.
+        static bool TagMatches(string pattern, string tag)
+        {
+            pattern = pattern.Trim();
+            if (string.Equals(pattern, tag, StringComparison.OrdinalIgnoreCase)) return true;
+            if (pattern.EndsWith(".x", StringComparison.OrdinalIgnoreCase))
+                return tag.StartsWith(pattern.Substring(0, pattern.Length - 1), StringComparison.OrdinalIgnoreCase);
+            if (pattern.Contains("/"))
+            {
+                var parts = pattern.Split('/');
+                string first = parts[0];
+                if (string.Equals(first, tag, StringComparison.OrdinalIgnoreCase)) return true;
+                int dash = first.LastIndexOf('-');
+                if (dash > 0)
+                    foreach (string alt in parts.Skip(1))
+                        if (string.Equals(first.Substring(0, dash + 1) + alt, tag, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
 
         public static string FlavorName(string flavor)
@@ -1091,6 +1198,7 @@ namespace LarpLauncher
             if (args.Length >= 3 && args[0] == "--prueba-mods") return ModsTest(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--prueba-estadisticas") return StatsTest(args[1], args[2]);
             if (args.Length >= 8 && args[0] == "--prueba-consejos") return AdviceTest(args);
+            if (args.Length >= 3 && args[0] == "--prueba-canales") return ChannelTest(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--prueba-arranque") return LaunchScriptTest(args[1], args[2]);
 
             bool created;
@@ -1137,7 +1245,7 @@ namespace LarpLauncher
                 var gpus = Core.DetectGpus();
                 var gpu = Core.MainGpu(gpus);
                 Core.Log("Gráfica: " + (gpu == null ? "?" : gpu.Name + " " + gpu.VramText));
-                var rel = Core.FindRelease(Core.Flavor(gpu), cfg.Channel == "pruebas");
+                var rel = Core.FindRelease(Core.Flavor(gpu), cfg.Channel);
                 Core.Log("Versión elegida: " + rel.Tag + " (" + rel.AssetName + ")");
                 int last = -10;
                 Core.Install(rel, inst, (t, p) => { if (p < 0 || p >= last + 10) { last = p; Core.Log(t + (p >= 0 ? " " + p + " %" : "")); } }, false);
@@ -1181,6 +1289,60 @@ namespace LarpLauncher
                 return 0;
             }
             catch (Exception e) { File.WriteAllText(a[3], e.ToString()); return 1; }
+        }
+
+        // Canales de versiones contra GitHub, el aviso de gráficos de las notas y el paso del ini viejo: --prueba-canales <carpeta> <salida>
+        static int ChannelTest(string dir, string outFile)
+        {
+            var sb = new StringBuilder();
+            bool ok = true;
+            Action<bool, string> check = (c, what) => { sb.AppendLine((c ? "OK    " : "FALLO ") + what); if (!c) ok = false; };
+            try
+            {
+                foreach (var fl in new[] { "nvidia", "amd" })
+                    foreach (var ch in new[] { "estable", "arreglos", "pruebas" })
+                    {
+                        var r = Core.FindRelease(fl, ch);
+                        sb.AppendLine(fl + " " + ch + ": " + r.Tag + " (" + (r.Pre ? "pre" : "estable") + ") " + r.AssetName);
+                        if (ch == "arreglos")
+                        {
+                            check(!Core.IsDiagnosticBuild(r.Tag), "arreglos no elige una build de diagnóstico");
+                            foreach (var from in new[] { "v1.3.0", "v1.3.1-rc.2", "v1.3.1-rc.1", "v1.2.4", "v1.3.1-rc.3-test1", "" })
+                                sb.AppendLine("    desde " + (from == "" ? "(nada)" : from) + ": " + Core.CacheImpactFrom(r.Notes, from));
+                        }
+                    }
+                var back = Core.FindReleaseByTag("v1.3.0", "nvidia");
+                check(back != null && back.Tag == "v1.3.0" && back.AssetName == "larp-v1.3.0-windows-FULL.zip" && back.Sha256 != "", "volver: encuentra la v1.3.0 NVIDIA con su huella");
+                check(Core.CompareVersions("v1.3.1-rc.3", "v1.3.0") > 0, "rc.3 de 1.3.1 > 1.3.0");
+                check(Core.CompareVersions("v1.3.1", "v1.3.1-rc.3") > 0, "1.3.1 > su rc.3");
+                check(Core.CompareVersions("v1.3.1-rc.10", "v1.3.1-rc.9") > 0, "rc.10 > rc.9");
+                check(Core.CompareVersions("v1.3.1-amd-rc.3", "v1.3.1-rc.3") == 0, "amd-rc.3 = rc.3");
+                check(Core.CompareVersions("v1.2.5", "v1.2.4") > 0, "1.2.5 > 1.2.4");
+                check(Core.CompareVersions("v1.2.3-amd.2", "v1.2.3-amd.1") > 0, "1.2.3-amd.2 > amd.1");
+                check(Core.IsDiagnosticBuild("v1.3.1-rc.3-test1") && !Core.IsDiagnosticBuild("v1.3.1-rc.3") && !Core.IsDiagnosticBuild("v1.2.5"), "builds de diagnóstico");
+                string notes = "### Shader cache impact\n- **Coming from `v1.3.0-rc.1`, `v1.3.0-amd-rc.1/rc.2` or `v1.3.0-linux-rc.1`: NONE.** No shader.\n- **Coming from `v1.2.x`: FULL, once.** All.\n### Otra cosa\n- **Coming from `v9.9.9`:** NONE.";
+                check(Core.CacheImpactFrom(notes, "v1.3.0-amd-rc.2") == ShaderImpact.None, "formato v1.3.0: amd-rc.2 sin cambios");
+                check(Core.CacheImpactFrom(notes, "v1.2.4") == ShaderImpact.Rebuild, "formato v1.3.0: v1.2.x rehace");
+                check(Core.CacheImpactFrom(notes, "v9.9.9") == ShaderImpact.Unknown, "fuera de la sección no cuenta");
+                string rc3 = "### Shader cache impact\n- **Coming from `v1.3.1-rc.2`:** NONE. Nothing is translated again. The first start sets the pipelines up again once (larp's list of them is keyed to `larp.exe`), so it is slower once.\n- **Coming from `v1.3.0`:** every shader is translated again once on the first start.";
+                check(Core.CacheImpactFrom(rc3, "v1.3.1-rc.2") == ShaderImpact.None, "formato rc.3: rc.2 sin cambios aunque nombre `larp.exe`");
+                check(Core.CacheImpactFrom(rc3, "v1.3.0") == ShaderImpact.Rebuild, "formato rc.3: v1.3.0 rehace");
+
+                Directory.CreateDirectory(dir);
+                string ini = Path.Combine(dir, "viejo.ini");
+                File.WriteAllText(ini, "canal = estable\r\nfps = 30\r\n");
+                var c1 = Config.LoadFrom(ini);
+                check(c1.Channel == "arreglos", "ini viejo en estables pasa a con arreglos");
+                File.WriteAllText(ini, "canal = pruebas\r\n");
+                check(Config.LoadFrom(ini).Channel == "pruebas", "ini viejo en pruebas sigue en pruebas");
+                c1.Channel = "estable"; c1.PrevTag = "v1.3.0"; c1.SkipTag = "v1.3.1-rc.3"; c1.Save();
+                var c2 = Config.LoadFrom(ini);
+                check(c2.Channel == "estable" && c2.PrevTag == "v1.3.0" && c2.SkipTag == "v1.3.1-rc.3", "estables elegido a mano se respeta y se guardan anterior y saltada");
+            }
+            catch (Exception e) { sb.AppendLine("EXCEPCION " + e); ok = false; }
+            sb.AppendLine(ok ? "PRUEBA OK" : "PRUEBA FALLIDA");
+            File.WriteAllText(outFile, sb.ToString(), Encoding.UTF8);
+            return ok ? 0 : 1;
         }
 
         static int StatsTest(string inst, string log)
@@ -1354,14 +1516,14 @@ namespace LarpLauncher
                 var main = Core.MainGpu(gpus);
                 Core.Log("Principal: " + (main == null ? "-" : main.Name) + " -> " + Core.Flavor(main) + ", Series X recomendado: " + Core.RecommendSeriesX(main));
                 foreach (var fl in new[] { "nvidia", "amd" })
-                    foreach (var t in new[] { false, true })
+                    foreach (var t in new[] { "estable", "arreglos", "pruebas" })
                     {
                         var r = Core.FindRelease(fl, t);
-                        Core.Log("Release " + fl + (t ? " pruebas" : " estable") + ": " + r.Tag + " " + r.AssetName + " " + r.Size + " sha=" + r.Sha256);
+                        Core.Log("Release " + fl + " " + t + ": " + r.Tag + " " + r.AssetName + " " + r.Size + " sha=" + r.Sha256);
                     }
                 Core.Log("Juego encontrado: " + (Core.FindGameDir(game) ?? "NO"));
 
-                var rel = Core.FindRelease("nvidia", false);
+                var rel = Core.FindRelease("nvidia", "estable");
                 Core.Install(rel, inst, prog, true);
                 Core.WriteGameDir(inst, game);
                 Core.Log("Instalado: " + Core.InstalledTag(inst) + " | " + Core.BuildLine(inst) + " | impacto caché " + Core.CacheImpact(inst));
@@ -1376,7 +1538,7 @@ namespace LarpLauncher
                 File.WriteAllText(Path.Combine(larp, @"bin\shader-replace\resto-viejo.bin"), "x");
                 File.WriteAllText(Path.Combine(larp, Core.VersionFile), "v0.0.0-viejo");
 
-                var upd = Core.FindRelease("nvidia", true);
+                var upd = Core.FindRelease("nvidia", "pruebas");
                 Core.Install(upd, inst, prog, false);
                 Core.WriteGameDir(inst, game);
                 var opts = Core.ReadIni(Path.Combine(larp, "options.ini"));

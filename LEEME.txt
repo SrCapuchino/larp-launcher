@@ -26,6 +26,10 @@ DESPUÉS
 -------
 - Abre el launcher y pulsa «Jugar». Al abrirlo se actualiza solo (el
   launcher y LarpCity). Tus partidas, ajustes y caché nunca se borran.
+- Versiones de LarpCity (Ajustes): «Con arreglos» te pone los arreglos
+  en cuanto salen. Si una versión vuelve a preparar los gráficos, te
+  pregunta antes. Si una te va peor, en Ajustes puedes volver a la
+  anterior.
 - Última versión del launcher:
   https://github.com/SrCapuchino/larp-launcher/releases/latest
 - Modo Series S: recomendado si tu gráfica tiene menos de 16 GB.

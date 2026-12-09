@@ -175,7 +175,7 @@ namespace LarpLauncher
             else
             {
                 var up = Busy(Gui.Btn("Actualizar a la " + latestKnown.Tag, "BtnAccent", async () => await CheckUpdates(false, true)));
-                status.Children.Add(StatusLine(name + ". Hay una nueva, la " + latestKnown.Tag + (cfg.AutoUpdate ? ", se instala al cerrar el juego" : ""), "Sodium", up));
+                status.Children.Add(StatusLine(name + ". Hay una nueva, la " + latestKnown.Tag + (cfg.AutoUpdate && playing && declinedTag != latestKnown.Tag ? ", se instala al cerrar el juego" : ""), "Sodium", up));
             }
             bool gameOk = File.Exists(Path.Combine(cfg.GameDir, Core.GameExe));
             status.Children.Add(StatusLine(gameOk ? "Juego encontrado" : "No encuentro el juego. Mira Ajustes, Carpetas.", gameOk ? "Mint" : "Coral"));
@@ -755,15 +755,18 @@ namespace LarpLauncher
 
             // Actualizaciones.
             var u = new StackPanel();
-            var ch = new Seg(new[] { new Choice("estable", "Estables"), new Choice("pruebas", "De pruebas") }, "canal");
+            var ch = new Seg(new[] { new Choice("estable", "Estables"), new Choice("arreglos", "Con arreglos"), new Choice("pruebas", "De pruebas") }, "canal");
             ch.Value = cfg.Channel;
             ch.Changed += async v =>
             {
-                cfg.Channel = v; cfg.Save(); latestKnown = null;
+                cfg.Channel = v; cfg.Save(); latestKnown = null; declinedTag = "";
                 Core.Log("Versiones: " + v);
                 await CheckUpdates(false, true);
             };
-            u.Children.Add(Row(Gui.V(Gui.T("Versiones de LarpCity", "H3", 14.5), Gui.Gap(Gui.T("Las de pruebas traen arreglos antes, pero pueden fallar más.", "Small", 12.5), 0, 3, 0, 0)), Busy(ch)));
+            string chHelp = cfg.Channel == "estable" ? "Solo las versiones grandes. Los arreglos pequeños tardan en llegar, a veces días."
+                : cfg.Channel == "pruebas" ? "Todo lo que publiquen, también las builds de diagnóstico, que son para seguir un fallo concreto y pueden ir peor."
+                : "Las versiones grandes, las de arreglos y las candidatas, en cuanto salen. Sin las builds de diagnóstico.";
+            u.Children.Add(Row(Gui.V(Gui.T("Versiones de LarpCity", "H3", 14.5), Gui.Gap(Gui.T(chHelp, "Small", 12.5), 0, 3, 0, 0)), Busy(ch)));
             u.Children.Add(Rule());
             var auto = new CheckBox { Style = Gui.S("Switch"), IsChecked = cfg.AutoUpdate };
             auto.Click += (s, e) => { cfg.AutoUpdate = auto.IsChecked == true; cfg.Save(); };
@@ -774,6 +777,20 @@ namespace LarpLauncher
                 : latestKnown.Tag == tag ? "Tienes la " + tag + ", la más reciente." : "Tienes la " + tag + ". La más reciente es la " + latestKnown.Tag + ".";
             u.Children.Add(Row(Gui.V(Gui.T("LarpCity", "H3", 14.5), Gui.Gap(Gui.T(known, "Small", 12.5), 0, 3, 0, 0)),
                 Busy(Gui.Btn("Buscar ahora", "Btn", async () => await CheckUpdates(false, true)))));
+            if (cfg.SkipTag != "")
+            {
+                u.Children.Add(Rule());
+                u.Children.Add(Row(Gui.V(Gui.T("Te has quedado en la " + tag, "H3", 14.5),
+                    Gui.Gap(Gui.T("Volviste atrás desde la " + cfg.SkipTag + ". No se instala sola hasta que salga una más nueva.", "Small", 12.5), 0, 3, 0, 0)),
+                    Busy(Gui.Btn("Probar la " + cfg.SkipTag + " otra vez", "Btn", async () => await RetrySkipped()))));
+            }
+            else if (cfg.PrevTag != "" && cfg.PrevTag != tag)
+            {
+                u.Children.Add(Rule());
+                u.Children.Add(Row(Gui.V(Gui.T("Volver a la versión anterior", "H3", 14.5),
+                    Gui.Gap(Gui.T("Si con la " + tag + " te va peor, vuelve a la " + cfg.PrevTag + ". Tus partidas y ajustes no se tocan.", "Small", 12.5), 0, 3, 0, 0)),
+                    Busy(Gui.Btn("Volver a la " + cfg.PrevTag, "Btn", async () => await RollBack()))));
+            }
             body.Children.Add(Gui.Gap(Gui.Card(u, "Actualizaciones"), 0, 16, 0, 0));
 
             // Sistema.
