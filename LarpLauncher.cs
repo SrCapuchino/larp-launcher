@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Larp Launcher")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para LarpCity")]
 [assembly: System.Reflection.AssemblyProduct("Larp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.1.0")]
 
 namespace LarpLauncher
 {
@@ -1090,6 +1090,7 @@ namespace LarpLauncher
             if (args.Length >= 2 && args[0] == "--icono") return Gui.WriteIcon(args[1]);
             if (args.Length >= 3 && args[0] == "--prueba-mods") return ModsTest(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--prueba-estadisticas") return StatsTest(args[1], args[2]);
+            if (args.Length >= 8 && args[0] == "--prueba-consejos") return AdviceTest(args);
             if (args.Length >= 3 && args[0] == "--prueba-arranque") return LaunchScriptTest(args[1], args[2]);
 
             bool created;
@@ -1161,6 +1162,27 @@ namespace LarpLauncher
         // Capturas de cada página (para revisar el diseño sin tocar nada): <base>-inicio.png, -partidas.png...
         // Prueba de los mods sobre una carpeta Larp de mentira: descarga, activa, ajusta, quita y respeta un archivo ajeno.
         // Prueba de las estadísticas sobre una copia de Larp (no abre el juego): <inst> con partidas, data y LarpLauncher.log al lado.
+        // Consejos para el play.log de otro PC: --prueba-consejos <inst> <play.log> <salida> <gráfica> <MB de vídeo> <memoria> <fps>
+        // (<inst> es una carpeta con Larp\data\7952987A\settings.ini de ese PC; no se toca nada).
+        static int AdviceTest(string[] a)
+        {
+            try
+            {
+                var cfg = new Config { InstallDir = a[1], Memory = a[6], FrameRate = a[7] };
+                var p = new Analysis.SessionParser(); p.FeedFile(a[2]);
+                var hw = new Hardware { Gpu = new Gpu { Name = a[4], Vendor = "nvidia", Vram = long.Parse(a[5]) * 1048576L } };
+                var sb = new StringBuilder();
+                var s = p.S;
+                sb.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "fps {0:0.0}  bajos {1:0.0}  gráfica {2:0}%  vram {3}/{4}  rechazos/min {5}  presupuesto {6}",
+                    s.AvgFps, s.LowFps, s.AvgBusy, s.VramPeak, s.VramBudget, s.StreamRefusalsMax, s.StreamBudgetMb));
+                foreach (var ad in Analysis.Advise(s, hw, new SettingsStore(cfg), int.Parse(a[7]), 0))
+                    sb.AppendLine("- " + ad.Title + ": " + ad.Detail + "\r\n    " + string.Join(", ", ad.Changes.Select(c => c.Key + "=" + c.Value)) + (ad.Action != "" ? " [" + ad.Action + "]" : ""));
+                File.WriteAllText(a[3], sb.ToString(), Encoding.UTF8);
+                return 0;
+            }
+            catch (Exception e) { File.WriteAllText(a[3], e.ToString()); return 1; }
+        }
+
         static int StatsTest(string inst, string log)
         {
             Core.LogSink = s => File.AppendAllText(log, s + "\r\n");

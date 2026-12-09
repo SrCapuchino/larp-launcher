@@ -60,6 +60,8 @@ namespace LarpLauncher
         public bool DeviceRemoved, Watchdog;
         public bool GpuUpload;                  // la gráfica deja al procesador escribir en su memoria (ReBAR)
         public string Settings = "";            // "3 of 103 options set: …"
+        public long StreamRefusalsMax;          // peticiones de texturas rechazadas en el peor minuto (solo con --stream-budget)
+        public int StreamBudgetMb;              // presupuesto de texturas con el que se jugó (0: el del juego)
 
         public List<Sample> Play { get { return Samples.Where(s => s.Gameplay).ToList(); } }
         public TimeSpan Length { get { return End > Start ? End - Start : TimeSpan.Zero; } }
@@ -230,6 +232,16 @@ namespace LarpLauncher
                     var m = Regex.Match(l, @"used_mib=(\d+) limit_mib=(\d+)");
                     if (m.Success) { s.CommitUsedMb = int.Parse(m.Groups[1].Value); s.CommitLimitMb = int.Parse(m.Groups[2].Value); }
                 }
+                else if (l.Contains("pager: streamed memory:") && l.Contains("in the last 60 s"))
+                {
+                    // «N refusals of X MB in all for the title's budget … in the last 60 s (in use A MB of a B MB budget»
+                    var m = Regex.Match(l, @"memory: (\d+) refusals .*?of a ([\d.]+) MB budget");
+                    if (m.Success)
+                    {
+                        s.StreamRefusalsMax = Math.Max(s.StreamRefusalsMax, long.Parse(m.Groups[1].Value));
+                        s.StreamBudgetMb = (int)D(m.Groups[2].Value);
+                    }
+                }
                 else if (l.Contains("card memory the CPU maps") && l.Contains("supported=true")) s.GpuUpload = true;
                 else if (Regex.IsMatch(l, @"device removed|DEVICE_REMOVED|0x887A000[56]", RegexOptions.IgnoreCase) && !l.Contains("LARP_D3D12_DRED")) s.DeviceRemoved = true;
                 else if (l.Contains("watchdog") && l.Contains("kill")) s.Watchdog = true;
@@ -280,9 +292,27 @@ namespace LarpLauncher
             double avg = s.AvgFps, busy = s.AvgBusy;
             double vramRatio = s.VramBudget > 0 ? (double)s.VramPeak / s.VramBudget : 0;
             bool slow = avg < target * 0.9;
+            bool fgOn = fg != "default" && fg != "off";
+            // La generación de fotogramas solo ayuda si el juego ya va a 25 fps o más: por debajo se nota
+            // a saltos y con retraso, y además le quita tiempo a una gráfica que ya no llega.
+            bool fgUseful = avg >= FgMinFps;
+
+            // Presupuesto de texturas tan bajo que el juego se pasa el rato pidiendo texturas que no caben:
+            // tirones y texturas borrosas. Pasa por debajo de 2000 MB en Series S.
+            bool starved = s.StreamBudgetMb > 0 && s.StreamBudgetMb < MemFloorMb && s.StreamRefusalsMax >= 1000000;
+            if (starved)
+            {
+                var a = new Advice { Bad = true, Title = "Las texturas no caben en su presupuesto",
+                    Detail = string.Format("Con {0} MB el juego pidió texturas que no cabían {1:0} millones de veces en un minuto: las carga y las suelta sin parar, y eso da tirones y texturas borrosas. Hace falta al menos {2} MB.",
+                        s.StreamBudgetMb, s.StreamRefusalsMax / 1e6, MemFloorMb) };
+                a.Changes.Add(new Change("memoria", MemFloorMb.ToString()));
+                if (get("texture_detail") == "default") a.Changes.Add(new Change("texture_detail", "1 level down"));
+                if (console == "x") a.Changes.Add(new Change("consola", "s"));
+                list.Add(a);
+            }
 
             // Memoria de vídeo llena.
-            if (vramRatio >= 0.93 || s.SharedPeak > 2500)
+            if (!starved && (vramRatio >= 0.93 || s.SharedPeak > 2500))
             {
                 var a = new Advice { Bad = true, Title = "La memoria de vídeo va llena",
                     Detail = "Llegó a " + Mb(s.VramPeak) + " de " + Mb(s.VramBudget) + (s.SharedPeak > 2500 ? ", y " + Mb(s.SharedPeak) + " se desbordaron a la RAM" : "") + ". Eso da tirones y cierres." };
@@ -290,8 +320,15 @@ namespace LarpLauncher
                 if (lower != null) a.Changes.Add(new Change("memoria", lower));
                 else if (get("texture_detail") == "default") a.Changes.Add(new Change("texture_detail", "1 level down"));
                 if (console == "x") a.Changes.Add(new Change("consola", "s"));
+                if (fgOn) a.Changes.Add(new Change("frame_generation", "default"));   // también gasta memoria de vídeo
                 if (a.Changes.Count > 0) list.Add(a);
             }
+
+            // Generación de fotogramas sobre muy pocos fps: quitarla.
+            if (fgOn && !fgUseful)
+                list.Add(new Advice { Bad = true, Title = "Quita la generación de fotogramas",
+                    Detail = string.Format("El juego hace {0:0} fps de verdad. Con tan pocos, los fotogramas inventados se notan a saltos y el mando responde tarde, y generarlos le quita tiempo a la gráfica. Sirve a partir de {1} fps.", avg, FgMinFps),
+                    Changes = { new Change("frame_generation", "default") } });
 
             if (slow && busy >= 88)
             {
@@ -303,12 +340,21 @@ namespace LarpLauncher
                 else if (i >= 0 && i < ModeSteps.Length - 2) a.Changes.Add(new Change("upscaler_mode", ModeSteps[i + 1]));
                 else if (resH > 1080) a.Changes.Add(new Change("resolution", "1920x1080"));
                 else if (target > 30) a.Changes.Add(new Change("fps", target > 40 ? "40" : "30"));
-                if (h.Class.DlssFrameGen && (fg == "default" || fg == "off"))
+                if (h.Class.DlssFrameGen && !fgOn && fgUseful)
                 {
                     a.Changes.Add(new Change("frame_generation", "2x"));
                     a.Changes.Add(new Change("frame_generator", "dlss"));
                 }
                 if (a.Changes.Count > 0) list.Add(a);
+                else
+                {
+                    // Ya está en lo más bajo que toca el launcher (Series S, 1080p con reescalado Rendimiento, 30 fps).
+                    a.Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %, y ya está en lo más bajo que el launcher puede poner. "
+                        + "{2} queda por debajo de lo que pide el juego. Lo que queda es bajar la calidad dentro del juego: F10, y prueba a poner en low "
+                        + "la iluminación global, los volumétricos, los reflejos y las sombras con trazado de rayos; con F9 ves al momento cuántos fps ganas.",
+                        avg, busy, h.Gpu != null && h.Gpu.Name != "" ? "Tu " + h.Gpu.Name : "Tu gráfica");
+                    list.Add(a);
+                }
             }
             else if (slow && busy < 75)
             {
@@ -317,7 +363,7 @@ namespace LarpLauncher
                     Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %: la gráfica espera. Bajar gráficos no ayuda; un límite de fps más bajo da una imagen más estable.", avg, busy) };
                 if (target > 40) a.Changes.Add(new Change("fps", "40"));
                 else if (target > 30) a.Changes.Add(new Change("fps", "30"));
-                if ((fg == "default" || fg == "off") && (h.Class.DlssFrameGen || h.Gpu != null))
+                if (!fgOn && fgUseful && (h.Class.DlssFrameGen || h.Gpu != null))
                 {
                     a.Changes.Add(new Change("frame_generation", "2x"));
                     a.Changes.Add(new Change("frame_generator", h.Class.DlssFrameGen ? "dlss" : "fsr"));
@@ -340,9 +386,14 @@ namespace LarpLauncher
             return list;
         }
 
+        // Por debajo de esto el juego no cabe en su presupuesto de texturas (se vio con 1500 MB en una RTX 3050 de 6 GB:
+        // cientos de millones de peticiones rechazadas por minuto). 1500 sigue en el menú, pero los consejos no bajan de aquí.
+        const int MemFloorMb = 2000;
+        const int FgMinFps = 25;
+
         static string NextLower(string mem, Hardware h)
         {
-            string[] steps = { "default", "3500", "3000", "2500", "2000", "1500" };
+            string[] steps = { "default", "3500", "3000", "2500", "2000" };
             if (mem == "auto") mem = AutoMemory(h);
             int i = Array.IndexOf(steps, mem);
             return i >= 0 && i < steps.Length - 1 ? steps[i + 1] : null;
