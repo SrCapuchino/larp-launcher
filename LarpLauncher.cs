@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Larp Launcher")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para LarpCity")]
 [assembly: System.Reflection.AssemblyProduct("Larp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
 
 namespace LarpLauncher
 {
@@ -449,14 +449,7 @@ namespace LarpLauncher
                 var latest = FromJson(Json(GetString(Api + "/releases/latest")) as Dictionary<string, object>, flavor);
                 if (latest != null) return latest;
             }
-            var all = Json(GetString(Api + "/releases?per_page=60")) as object[];
-            if (all == null) throw new Exception("GitHub no devolvió la lista de versiones.");
-            var found = new List<Release>();
-            foreach (object o in all)
-            {
-                var rel = FromJson(o as Dictionary<string, object>, flavor);
-                if (rel != null) found.Add(rel);
-            }
+            var found = ListReleases(flavor, channel);
             var newest = found.OrderByDescending(x => x.Published, StringComparer.Ordinal).ToList();
             Release best;
             if (channel == "pruebas") best = newest.FirstOrDefault();
@@ -470,6 +463,49 @@ namespace LarpLauncher
             else best = newest.FirstOrDefault(x => !x.Pre) ?? newest.FirstOrDefault();
             if (best == null) throw new Exception("No encontré ningún paquete para Windows " + FlavorName(flavor) + " en GitHub.");
             return best;
+        }
+
+        // Las versiones con paquete para esta gráfica. GitHub a veces devuelve la lista de versiones vacía aunque existan
+        // (pasó el 10-12-2026 con larpcity/larp: «0 releases», y cada una por su etiqueta sí respondía). Entonces se sacan
+        // de la lista de etiquetas, pidiendo solo las más altas del tipo de esta gráfica.
+        static List<Release> ListReleases(string flavor, string channel)
+        {
+            var found = new List<Release>();
+            var all = Json(GetString(Api + "/releases?per_page=60")) as object[];
+            if (all != null)
+                foreach (object o in all)
+                {
+                    var rel = FromJson(o as Dictionary<string, object>, flavor);
+                    if (rel != null) found.Add(rel);
+                }
+            if (found.Count > 0) return found;
+
+            var tags = Json(GetString(Api + "/tags?per_page=100")) as object[];
+            if (tags == null) throw new Exception("GitHub no devolvió la lista de versiones.");
+            var names = tags.Select(o => Str(o as Dictionary<string, object>, "name"))
+                .Where(n => Regex.IsMatch(n, @"^v\d{1,2}\.\d+\.\d+") && TagFlavor(n) == flavor)
+                .Where(n => channel == "pruebas" || !IsDiagnosticBuild(n))
+                .OrderByDescending(VersionKey, VersionComparer)
+                .Take(channel == "estable" ? 12 : 4).ToList();
+            foreach (string n in names)
+            {
+                Release rel = null;
+                try { rel = FromJson(Json(GetString(Api + "/releases/tags/" + Uri.EscapeDataString(n))) as Dictionary<string, object>, flavor); }
+                catch (Exception e) { Log("Versión " + n + ": " + e.Message); }
+                if (rel == null) continue;
+                found.Add(rel);
+                if (channel == "arreglos") break;               // ya va ordenado: la primera que existe es la que toca
+                if (channel == "estable" && !rel.Pre) break;    // la estable más alta
+            }
+            Log("GitHub dio la lista de versiones vacía; sacadas de las etiquetas: " + string.Join(", ", found.Select(x => x.Tag)));
+            return found;
+        }
+
+        // De qué gráfica es una etiqueta de LarpCity: v1.3.1-amd-rc.3, v1.3.1-arc-rc.3, v1.3.1-linux-rc.3, v1.3.1-rc.3 (NVIDIA).
+        static string TagFlavor(string tag)
+        {
+            string t = tag.ToLowerInvariant();
+            return t.Contains("-linux") ? "linux" : t.Contains("-amd") ? "amd" : t.Contains("-arc") ? "arc" : "nvidia";
         }
 
         // Una versión concreta, para volver a ella. null si ya no está en GitHub o no trae paquete para esta gráfica.
