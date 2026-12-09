@@ -23,12 +23,14 @@ El launcher se actualiza solo, y también LarpCity, cada vez que lo abres. Tus p
 - **Gráficos:** perfiles (Mínimo, Bajo, Equilibrado, Alto, Ultra) y cada ajuste por separado: los de `settings.ini` (los mismos del menú F10), los de `options.ini` y variables `LARP_*` al arrancar.
 - **Rendimiento:** mira tu PC (gráfica, VRAM, RAM, memoria virtual, disco, driver) y recomienda un perfil. Después de jugar lee `logs\play.log` y dice a cuántos fps fue, cuánta memoria de vídeo usó y qué cambiar, con un botón para aplicarlo. Mientras juegas enseña el progreso de la preparación de gráficos.
 - Si el juego se cierra con un error, explica qué hacer y crea el informe de errores (`zip-logs`).
+- **Mods (opcionales):** un catálogo en [`mods/catalog.json`](mods/catalog.json). Cada mod se descarga de una versión fijada y se comprueba su SHA-256; al activarlo se pone en su sitio (p. ej. `Larp\bin\winmm.dll`) al pulsar Jugar, y al quitarlo se borra solo lo que puso el launcher. Sus ajustes se cambian desde la pestaña Mods. El primero: [Mandy Love](https://github.com/Cosatal/Mandy-love), de Cosatal.
 - **Partidas:** el juego siempre sigue por el último guardado, así que el launcher guarda varias partidas en `Larp\partidas` y pone la elegida en `Larp\data\7952987A\saves` antes de jugar. Al cerrar el juego copia el progreso de vuelta. Importa y exporta `.zip` (formato `data\7952987A\saves`), deja seguir desde un guardado concreto y hace copia de seguridad antes de cada cambio.
 
 ## Para desarrollar
 
 - `build.cmd` compila `..\dist\LarpLauncher.exe` (WPF, .NET Framework 4.8) con el compilador Roslyn de Visual Studio o sus Build Tools. La primera vez genera `assets\logo.ico` con el propio launcher.
 - `LarpLauncher.exe --captura <base>` guarda una captura de cada página (`<base>-inicio.png`…) sin tocar nada.
+- **Añadir un mod:** una entrada en `mods/catalog.json` (sube `Version`) con la URL fijada a un commit o release, el destino dentro de `Larp`, el SHA-256 y el tamaño. Los launchers la leen del repo sin publicar versión nueva (si piden una versión mínima del launcher, `MinLauncher`). `LarpLauncher.exe --prueba-mods <carpetaDePrueba> <log>` prueba descargar, activar, ajustar y quitar sin abrir el juego.
 - `LarpLauncher.exe --prueba-arranque <carpetaInstalación> <log>` dice si el launcher sabe reproducir el `launch.ps1` instalado.
 - `.\publicar.ps1 1.0.1 "cambios"` publica una versión nueva. Hace falta [GitHub CLI](https://cli.github.com/) con la sesión iniciada.
 - `LarpLauncher.exe --prueba <carpetaInstalación> <carpetaJuego> <log>` prueba la instalación y la actualización sin abrir el juego.

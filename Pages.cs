@@ -137,7 +137,7 @@ namespace LarpLauncher
             console.SetCaption("s", recX ? "Pide menos a la gráfica" : "La que mejor va con tu gráfica");
             console.SetCaption("x", recX ? "La que mejor va con tu gráfica" : "Más detalle, pero pide una gráfica de 16 GB");
             var playCaption = Colored("", "Mist", "Small", 12.5);
-            Action caption = () => playCaption.Text = playing ? "Cerrar desde aquí pierde lo que no hayas guardado." : "Como Xbox Series " + (console.Value == "x" ? "X" : "S") + ", " + Profiles.Summary(new SettingsStore(cfg));
+            Action caption = () => playCaption.Text = playing ? "Cerrar desde aquí pierde lo que no hayas guardado." : "Como Xbox Series " + (console.Value == "x" ? "X" : "S") + ", " + Profiles.Summary(new SettingsStore(cfg)) + ModsCaption();
             console.Changed += v =>
             {
                 var s2 = new SettingsStore(cfg);

@@ -14,9 +14,9 @@ if not defined CSC (echo No encuentro el compilador Roslyn de Visual Studio o Bu
 if not exist "%OUT%" mkdir "%OUT%"
 
 set "ICON=%HERE%assets\logo.ico"
-set "SRC="%HERE%LarpLauncher.cs" "%HERE%Partidas.cs" "%HERE%Hardware.cs" "%HERE%GameSettings.cs" "%HERE%Analysis.cs" "%HERE%Gui.cs" "%HERE%MainWindow.cs" "%HERE%Pages.cs""
+set "SRC="%HERE%LarpLauncher.cs" "%HERE%Partidas.cs" "%HERE%Hardware.cs" "%HERE%GameSettings.cs" "%HERE%Analysis.cs" "%HERE%Gui.cs" "%HERE%MainWindow.cs" "%HERE%Pages.cs" "%HERE%Mods.cs" "%HERE%ModsPage.cs""
 set "REFS=/r:System.dll /r:System.Core.dll /r:System.Xml.dll /r:"%FW%\System.Xaml.dll" /r:"%FW%\WPF\WindowsBase.dll" /r:"%FW%\WPF\PresentationCore.dll" /r:"%FW%\WPF\PresentationFramework.dll" /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll /r:System.Management.dll"
-set "OPTS=/nologo /langversion:latest /target:winexe /optimize+ /platform:anycpu /codepage:65001 /win32manifest:"%HERE%app.manifest" /resource:"%HERE%ui\Theme.xaml",LarpLauncher.Theme.xaml"
+set "OPTS=/nologo /langversion:latest /target:winexe /optimize+ /platform:anycpu /codepage:65001 /win32manifest:"%HERE%app.manifest" /resource:"%HERE%ui\Theme.xaml",LarpLauncher.Theme.xaml /resource:"%HERE%mods\catalog.json",LarpLauncher.mods.json"
 
 if not exist "%ICON%" (
   rem Primera vez: compila sin icono, deja que el propio launcher dibuje su logo en .ico y vuelve a compilar.

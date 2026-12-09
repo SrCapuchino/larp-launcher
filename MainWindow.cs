@@ -104,6 +104,7 @@ namespace LarpLauncher
             var navPanel = new StackPanel { Margin = new Thickness(12, 0, 12, 0) };
             AddNav(navPanel, "inicio", "Inicio", "M3,9 L9,3.5 L15,9 M5,7.8 V15 H13 V7.8");
             AddNav(navPanel, "partidas", "Partidas", "M4.5,2.5 H13.5 V15.5 L9,12 L4.5,15.5 Z");
+            AddNav(navPanel, "mods", "Mods", "M2.5,9.5 H8 V15.5 H2.5 Z M10,9.5 H15.5 V15.5 H10 Z M6.25,2.5 H11.75 V8 H6.25 Z");
             AddNav(navPanel, "graficos", "Gráficos", "M3,5 H15 M3,9.5 H15 M3,14 H15 M6.5,3.2 V6.8 M11.5,7.7 V11.3 M8,12.2 V15.8");
             AddNav(navPanel, "rendimiento", "Rendimiento", "M2.5,14 A6.5,6.5 0 1 1 15.5,14 M9,14 L12,8.5");
             AddNav(navPanel, "ajustes", "Ajustes", "M9,6.2 A2.8,2.8 0 1 1 8.99,6.2 M9,1.8 V3.6 M9,14.4 V16.2 M1.8,9 H3.6 M14.4,9 H16.2 M3.9,3.9 L5.2,5.2 M12.8,12.8 L14.1,14.1 M3.9,14.1 L5.2,12.8 M12.8,5.2 L14.1,3.9");
@@ -169,6 +170,7 @@ namespace LarpLauncher
             switch (id)
             {
                 case "partidas": view = SavesPage(); break;
+                case "mods": view = ModsPage(); break;
                 case "graficos": view = GraphicsPage(); break;
                 case "rendimiento": view = PerformancePage(); break;
                 case "ajustes": view = SettingsPage(); break;
@@ -250,7 +252,7 @@ namespace LarpLauncher
         async Task CaptureAll()
         {
             LoadLastSession();
-            foreach (var p in new[] { "inicio", "partidas", "graficos", "rendimiento", "ajustes", "setup" })
+            foreach (var p in new[] { "inicio", "partidas", "mods", "graficos", "rendimiento", "ajustes", "setup" })
             {
                 ShowPage(p);
                 await Task.Delay(700);
@@ -464,6 +466,24 @@ namespace LarpLauncher
                 Core.Log("Partidas: " + e.Message);
                 Info("No he podido poner la partida elegida", e.Message + "\n\nNo se ha tocado nada. Hay copia de seguridad en Larp\\partidas\\_copias.");
                 return;
+            }
+
+            // Mods: poner los activos y quitar los demás.
+            try
+            {
+                var modWarn = await Task.Run(() => Mods.Apply(inst));
+                var active = Mods.Active(inst);
+                if (active.Count > 0) Core.Log("Mods activos: " + string.Join(", ", active.Select(m => m.Name)));
+                if (modWarn.Count > 0)
+                {
+                    foreach (var w in modWarn) Core.Log("Mods: " + w);
+                    if (!Confirm("Aviso sobre los mods", string.Join("\n\n", modWarn), "Jugar igualmente", "Cancelar")) return;
+                }
+            }
+            catch (Exception e)
+            {
+                Core.Log("Mods: " + e.Message);
+                if (!Confirm("No he podido preparar los mods", e.Message, "Jugar sin tocar los mods", "Cancelar")) return;
             }
 
             bool firstBuild = !Directory.Exists(System.IO.Path.Combine(larp, @"cache\pipelines"));

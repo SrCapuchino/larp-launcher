@@ -40,6 +40,13 @@ GRÁFICOS Y RENDIMIENTO
 - Gráfica de 6 GB o menos: perfil Mínimo. Si el juego se cierra o da
   tirones, baja el «Presupuesto de texturas».
 
+MODS
+----
+Opcionales. En «Mods» pulsa «Instalar y activar»; se ponen al pulsar
+«Jugar». Sus ajustes se cambian ahí mismo, también con el juego abierto.
+Para quitar uno, pulsa «Quitar» y sigue los pasos: algunos dejan cosas
+en la partida si se quitan de golpe.
+
 PARTIDAS
 --------
 El juego no tiene menú para elegir partida: siempre sigue por el último

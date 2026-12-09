@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Larp Launcher")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para LarpCity")]
 [assembly: System.Reflection.AssemblyProduct("Larp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 namespace LarpLauncher
 {
@@ -1088,6 +1088,7 @@ namespace LarpLauncher
             if (args.Length >= 3 && args[0] == "--preparar") return Prepare(args);
 
             if (args.Length >= 2 && args[0] == "--icono") return Gui.WriteIcon(args[1]);
+            if (args.Length >= 3 && args[0] == "--prueba-mods") return ModsTest(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--prueba-arranque") return LaunchScriptTest(args[1], args[2]);
 
             bool created;
@@ -1157,6 +1158,49 @@ namespace LarpLauncher
         }
 
         // Capturas de cada página (para revisar el diseño sin tocar nada): <base>-inicio.png, -partidas.png...
+        // Prueba de los mods sobre una carpeta Larp de mentira: descarga, activa, ajusta, quita y respeta un archivo ajeno.
+        static int ModsTest(string inst, string log)
+        {
+            Core.LogSink = s => File.AppendAllText(log, s + "\r\n");
+            Func<string, string> bin = f => Path.Combine(Core.LarpDir(inst), "bin", f);
+            Action<bool, string> check = (ok, what) => { Core.Log((ok ? "OK    " : "FALLO ") + what); if (!ok) throw new Exception("falla: " + what); };
+            try
+            {
+                Directory.CreateDirectory(bin(""));
+                File.WriteAllText(bin("larp.exe"), "falso");
+                var m = Mods.Catalog(inst).Mods.First(x => x.Id == "mandy-love");
+                check(Mods.StateOf(inst, m) == ModState.Missing, "sin descargar");
+                Mods.Download(inst, m, (t, p) => { });
+                check(Mods.StateOf(inst, m) == ModState.Off, "descargado y apagado");
+                Mods.Enable(inst, m);
+                var w = Mods.Apply(inst);
+                check(w.Count == 0 && File.Exists(bin("winmm.dll")) && Core.Sha256Of(bin("winmm.dll")) == m.Files[0].Sha256, "puesto bin\\winmm.dll");
+                check(Mods.Active(inst).Count == 1, "activo");
+                Mods.SetSetting(inst, m, "lucia_look", "3");
+                check(Mods.GetSetting(inst, m, m.Settings.First(s => s.Key == "lucia_look")) == "3", "ajuste lucia_look = 3");
+                File.AppendAllText(bin("protagonist-swap.log"), "game found\r\n5 hooks placed (dress)\r\n");
+                string tail;
+                check(Mods.LoadedOk(inst, m, out tail) == true, "registro: cargó bien");
+                check(Mods.EverLoaded(inst, m), "se ha usado");
+                Mods.StartRemoving(inst, m);
+                Mods.Apply(inst);
+                check(File.Exists(bin("winmm.dll")) && File.ReadAllText(bin("protagonist-swap.ini")).Contains("mod = off"), "retirando: sigue puesto y apagado");
+                Mods.Remove(inst, m);
+                Mods.Apply(inst);
+                check(!File.Exists(bin("winmm.dll")) && !File.Exists(bin("protagonist-swap.ini")), "quitado del todo");
+                File.WriteAllText(bin("winmm.dll"), "de otro mod");
+                Mods.Enable(inst, m);
+                w = Mods.Apply(inst);
+                check(w.Count == 1 && File.ReadAllText(bin("winmm.dll")) == "de otro mod", "archivo ajeno respetado: " + (w.Count > 0 ? w[0] : ""));
+                Mods.Remove(inst, m);
+                Mods.Apply(inst);
+                check(File.ReadAllText(bin("winmm.dll")) == "de otro mod", "al quitar no borra el ajeno");
+                Core.Log("TODO BIEN");
+                return 0;
+            }
+            catch (Exception e) { Core.Log("ERROR: " + e); return 1; }
+        }
+
         // Comprueba, sin arrancar nada, si el launcher sabe reproducir el launch.ps1 de una instalación.
         static int LaunchScriptTest(string inst, string log)
         {

@@ -1,0 +1,65 @@
+{
+  "Version": 1,
+  "Mods": [
+    {
+      "Id": "mandy-love",
+      "Name": "Mandy Love",
+      "Author": "Cosatal",
+      "Version": "93e38b7",
+      "Summary": "Juegas toda la historia con Mandy en lugar de Lucia.",
+      "Description": "Mandy sustituye a Lucia en todas partes: al jugar, en las misiones y en las escenas. Conserva los movimientos, el móvil y las misiones de Lucia, y se pone la ropa que el juego le da a Lucia, con su propia cara, pelo y cuerpo. Jason sigue siendo Jason y las voces no cambian. En el juego, la tecla = le quita la ropa y la vuelve a poner.",
+      "Page": "https://github.com/Cosatal/Mandy-love",
+      "License": "GPL-3.0",
+      "Credits": "De Cosatal, a partir del Protagonist Swap Mod de Sweet-Victory. Usa las tablas de objetos de KLVS y Z-ROX y el método del Modmee Character Editor.",
+      "Warning": "No lo uses junto con el Protagonist Swap Mod completo, The Vicky Mod ni el «Wear Appearance Mode» de Menyoo: cambian lo mismo.",
+      "AfterEnable": "La primera vez: carga tu partida, guarda y vuelve a cargar ese guardado. Hasta entonces el armario no viste a Mandy.",
+      "RemoveSteps": "Una partida guardada con Mandy se queda con su ropa como si fuera la de Lucia. Para quitarlo bien, el launcher lo apaga dentro del juego y tú: cargas tu partida, guardas, vuelves a cargar ese guardado, juegas un momento con Lucia y otro con Jason, guardas y sales. Después pulsas «Terminar de quitarlo».",
+      "ConfigFile": "bin/protagonist-swap.ini",
+      "LogFile": "bin/protagonist-swap.log",
+      "LogOk": "hooks placed",
+      "OffKey": "mod",
+      "OffValue": "off",
+      "OnValue": "on",
+      "MinLauncher": "1.3.0",
+      "Files": [
+        {
+          "Url": "https://raw.githubusercontent.com/Cosatal/Mandy-love/93e38b7535e4651bc165842bec80ce4dc359017a/mod/winmm.dll",
+          "To": "bin/winmm.dll",
+          "Sha256": "ed0164c52fc10518962826d80373efece5bb34ef9209c1fbce1aa1353aae3d1b",
+          "Size": 418304
+        }
+      ],
+      "Settings": [
+        {
+          "Key": "lucia_clothes",
+          "Label": "Ropa de Lucia",
+          "Help": "Mandy lleva los conjuntos de Lucia (los de tu partida y los de la historia, como el mono naranja de la cárcel). Si no, lleva el suyo.",
+          "Default": "on",
+          "Choices": [ { "Value": "on", "Label": "Sí" }, { "Value": "off", "Label": "No" } ]
+        },
+        {
+          "Key": "wardrobe",
+          "Label": "Armario, peluquería y tiendas",
+          "Help": "Lo que eliges o compras en el juego se lo pone Mandy. Si no, lleva siempre su conjunto propio.",
+          "Default": "on",
+          "Choices": [ { "Value": "on", "Label": "Sí" }, { "Value": "off", "Label": "No" } ]
+        },
+        {
+          "Key": "lucia_look",
+          "Label": "Conjunto propio de Mandy",
+          "Help": "El que lleva cuando no lleva la ropa de Lucia ni la del armario.",
+          "Default": "0",
+          "Choices": [ { "Value": "0", "Label": "1" }, { "Value": "1", "Label": "2" }, { "Value": "2", "Label": "3" }, { "Value": "3", "Label": "4" }, { "Value": "4", "Label": "5" },
+                       { "Value": "5", "Label": "6" }, { "Value": "6", "Label": "7" }, { "Value": "7", "Label": "8" }, { "Value": "8", "Label": "9" } ]
+        },
+        {
+          "Key": "swap_places",
+          "Label": "Cambio de sitio",
+          "Help": "En las escenas en las que Mandy sale como ella misma aparece Lucia, para que no salga dos veces.",
+          "Default": "on",
+          "Choices": [ { "Value": "on", "Label": "Sí" }, { "Value": "off", "Label": "No" } ]
+        }
+      ]
+    }
+  ]
+}
