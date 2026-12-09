@@ -31,7 +31,7 @@ $built = (Get-Item $exe).VersionInfo.FileVersion
 if ($built -ne "$Version.0") { throw "El .exe dice $built, no $Version.0" }
 
 git add -A .
-git commit -m "Launcher v$Version"
+git commit -m "Larp Launcher v$Version" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 git push
 if (-not $Notas) { $Notas = "Larp Launcher v$Version" }
 $Notas += "`n`nDescarga: LarpLauncher.exe. Si ya lo tienes, se actualiza solo al abrirlo."

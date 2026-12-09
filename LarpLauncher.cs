@@ -19,12 +19,12 @@
 // Modo de prueba sin interfaz (no abre el juego):
 //   LarpLauncher.exe --prueba <carpetaInstalacion> <carpetaJuego> <archivoLog>
 //   LarpLauncher.exe --prueba-autoactualizacion <archivoLog>   (se reemplaza por la última versión publicada)
+//   LarpLauncher.exe --preparar <carpetaJuego> <archivoLog> [partida.zip nombre]   (instalación real, sin ventana)
 
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -36,14 +36,13 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
-using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Larp Launcher")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para LarpCity")]
 [assembly: System.Reflection.AssemblyProduct("Larp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 namespace LarpLauncher
 {
@@ -57,12 +56,21 @@ namespace LarpLauncher
         public string Channel = "estable";     // estable | pruebas
         public string Console = "";            // "" = el recomendado, s, x
         public string FrameRate = "60";        // 30 | 40 | 60
-        public string Memory = "auto";         // auto | default | 2500 | 2000
+        public string Memory = "auto";         // auto | default | número de MB (stream_budget)
         public bool AutoUpdate = true;
         public bool Intro = false;
         public bool FirstPlayDone = false;
         public string SaveSet = "";            // id de la partida elegida (Larp\partidas\<id>)
+        public string Profile = "";            // perfil gráfico aplicado: "" (ninguno), minimo, bajo, equilibrado, alto, ultra
+        public int LastExit = 0;               // código con el que se cerró el juego la última vez
+        public string LastExitAt = "";         // cuándo (ISO), para relacionarlo con el play.log
         public string FilePath = "";
+
+        // Variables de LarpCity que pone el launcher al arrancar (las que no tienen sitio en settings.ini).
+        // Clave = nombre de la variable (LARP_...), valor tal cual. Vacío = no se pone.
+        public readonly SortedDictionary<string, string> Env = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+        public static readonly string[] MemoryValues = { "auto", "default", "3500", "3000", "2500", "2000", "1500" };
 
         public static string Locate()
         {
@@ -92,11 +100,17 @@ namespace LarpLauncher
                     case "canal": c.Channel = v == "pruebas" ? "pruebas" : "estable"; break;
                     case "consola": c.Console = (v == "s" || v == "x") ? v : ""; break;
                     case "fps": if (v == "30" || v == "40" || v == "60") c.FrameRate = v; break;
-                    case "memoria": if (v == "auto" || v == "default" || v == "2500" || v == "2000") c.Memory = v; break;
+                    case "memoria": if (MemoryValues.Contains(v)) c.Memory = v; break;
                     case "actualizar_solo": c.AutoUpdate = v != "0"; break;
                     case "intro": c.Intro = v == "1"; break;
                     case "primera_partida_hecha": c.FirstPlayDone = v == "1"; break;
                     case "partida": c.SaveSet = v; break;
+                    case "perfil": c.Profile = v; break;
+                    case "ultima_salida": int.TryParse(v, out c.LastExit); break;
+                    case "ultima_salida_fecha": c.LastExitAt = v; break;
+                    default:
+                        if (k.StartsWith("env.larp_") && v != "") c.Env[k.Substring(4).ToUpperInvariant()] = v;
+                        break;
                 }
             }
             return c;
@@ -116,6 +130,11 @@ namespace LarpLauncher
             sb.AppendLine("intro = " + (Intro ? "1" : "0"));
             sb.AppendLine("primera_partida_hecha = " + (FirstPlayDone ? "1" : "0"));
             sb.AppendLine("partida = " + SaveSet);
+            sb.AppendLine("perfil = " + Profile);
+            sb.AppendLine("ultima_salida = " + LastExit);
+            sb.AppendLine("ultima_salida_fecha = " + LastExitAt);
+            foreach (var kv in Env)
+                if (kv.Value != "") sb.AppendLine("env." + kv.Key.ToLowerInvariant() + " = " + kv.Value);
             try { File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false)); }
             catch (Exception e) { Core.Log("No pude guardar los ajustes: " + e.Message); }
         }
@@ -129,6 +148,22 @@ namespace LarpLauncher
         public string Name = "";
         public string Vendor = "otra";   // nvidia | amd | intel | otra
         public long Vram;                // bytes
+        public string DriverVersion = "";  // la del registro, p. ej. 32.0.15.6094
+        public double VramGb { get { return Vram / 1073741824.0; } }
+        // Versión del driver como la anuncia el fabricante (NVIDIA: 560.94).
+        public string DriverText
+        {
+            get
+            {
+                var p = DriverVersion.Split('.');
+                if (Vendor == "nvidia" && p.Length == 4 && p[2].Length >= 1 && p[3].Length == 4)
+                {
+                    string five = p[2].Substring(p[2].Length - 1) + p[3];
+                    return five.Substring(0, 3) + "." + five.Substring(3);
+                }
+                return DriverVersion;
+            }
+        }
         public string VramText { get { return Vram > 0 ? Math.Round(Vram / 1073741824.0) + " GB" : "memoria desconocida"; } }
     }
 
@@ -262,6 +297,7 @@ namespace LarpLauncher
                                 else if (both.Contains("intel")) g.Vendor = "intel";
                                 g.Vram = ReadMem(k.GetValue("HardwareInformation.qwMemorySize"));
                                 if (g.Vram <= 0) g.Vram = ReadMem(k.GetValue("HardwareInformation.MemorySize"));
+                                g.DriverVersion = Convert.ToString(k.GetValue("DriverVersion") ?? "");
                                 if (list.Any(x => x.Name == g.Name && x.Vram == g.Vram)) continue;
                                 list.Add(g);
                             }
@@ -295,7 +331,13 @@ namespace LarpLauncher
             return gpus.OrderByDescending(g => g.Vram).FirstOrDefault();
         }
 
-        public static string Flavor(Gpu g) { return g != null && g.Vendor == "amd" ? "amd" : "nvidia"; }
+        public static string Flavor(Gpu g)
+        {
+            if (g == null) return "nvidia";
+            if (g.Vendor == "amd") return "amd";
+            if (g.Vendor == "intel" && g.Name.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) >= 0) return "arc";
+            return "nvidia";
+        }
 
         public static bool RecommendSeriesX(Gpu g) { return g != null && g.Vram >= 15L * 1073741824; }
 
@@ -343,11 +385,15 @@ namespace LarpLauncher
             return d.TryGetValue(k, out v) && v != null ? Convert.ToString(v) : "";
         }
 
-        static bool AssetMatches(string name, string flavor)
+        // Paquetes FULL de Windows: larp-<tag>-windows-FULL.zip (NVIDIA), …-windows-amd-FULL.zip, …-windows-arc-FULL.zip.
+        public static bool AssetMatches(string name, string flavor)
         {
             string n = name.ToLowerInvariant();
             if (!n.EndsWith("-full.zip") || n.Contains("linux") || !n.Contains("windows")) return false;
-            return flavor == "amd" ? n.Contains("amd") : !n.Contains("amd");
+            bool amd = n.Contains("-amd"), arc = n.Contains("-arc");
+            if (flavor == "amd") return amd;
+            if (flavor == "arc") return arc;
+            return !amd && !arc;
         }
 
         static Release FromJson(Dictionary<string, object> r, string flavor)
@@ -374,10 +420,11 @@ namespace LarpLauncher
             return null;
         }
 
-        // flavor: nvidia | amd. pruebas: también pre-releases (release candidates).
+        // flavor: nvidia | amd | arc. pruebas: también pre-releases (release candidates y builds de prueba).
+        // Desde la v1.3.0 la versión estable ("latest") trae NVIDIA y AMD juntas. Intel Arc solo sale de prueba.
         public static Release FindRelease(string flavor, bool pruebas)
         {
-            if (flavor == "nvidia" && !pruebas)
+            if (!pruebas)
             {
                 var latest = FromJson(Json(GetString(Api + "/releases/latest")) as Dictionary<string, object>, flavor);
                 if (latest != null) return latest;
@@ -388,14 +435,25 @@ namespace LarpLauncher
             foreach (object o in all)
             {
                 var rel = FromJson(o as Dictionary<string, object>, flavor);
-                if (rel == null) continue;
-                // Las de AMD siempre salen como pre-release: en AMD el canal estable es la más nueva de AMD.
-                if (flavor == "nvidia" && !pruebas && rel.Pre) continue;
-                found.Add(rel);
+                if (rel != null) found.Add(rel);
             }
-            var best = found.OrderByDescending(x => x.Published, StringComparer.Ordinal).FirstOrDefault();
-            if (best == null) throw new Exception("No encontré ningún paquete para Windows " + (flavor == "amd" ? "AMD" : "NVIDIA") + " en GitHub.");
+            var newest = found.OrderByDescending(x => x.Published, StringComparer.Ordinal);
+            // Estable sin paquete en "latest": la estable más nueva; si no hay ninguna (Arc), la prueba más nueva.
+            var best = pruebas ? newest.FirstOrDefault() : (newest.FirstOrDefault(x => !x.Pre) ?? newest.FirstOrDefault());
+            if (best == null) throw new Exception("No encontré ningún paquete para Windows " + FlavorName(flavor) + " en GitHub.");
             return best;
+        }
+
+        public static string FlavorName(string flavor)
+        {
+            return flavor == "amd" ? "AMD Radeon" : flavor == "arc" ? "Intel Arc" : "NVIDIA";
+        }
+
+        // Notas de una versión de LarpCity (el cuerpo de la release, en markdown), o "".
+        public static string ReleaseNotes(string tag)
+        {
+            var r = Json(GetString(Api + "/releases/tags/" + Uri.EscapeDataString(tag))) as Dictionary<string, object>;
+            return r == null ? "" : Str(r, "body");
         }
 
         public static void Download(string url, string dest, long expected, Action<long, long> progress)
@@ -691,6 +749,177 @@ namespace LarpLauncher
         }
         public static bool LarpRunning() { return LarpProcesses().Count > 0; }
 
+        // ---- Arranque ----
+        // bin\launch.ps1 del paquete pone unas variables LARP_*, borra las demás y arranca larp.exe. Para poder añadir
+        // las nuestras (las opciones avanzadas), el launcher hace lo mismo que él: lee sus líneas $env: y sus argumentos.
+        // Si el script trae algo que no sabemos reproducir, se usa el script tal cual (sin las opciones avanzadas).
+        public class LaunchScript
+        {
+            public readonly Dictionary<string, string> Env = new Dictionary<string, string>(StringComparer.Ordinal);
+            public readonly List<string> Unknown = new List<string>();
+            public bool Ok { get { return Unknown.Count == 0; } }
+        }
+
+        static readonly HashSet<string> KnownArgLines = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "$args_ = @('run', \"`\"$title`\"\", '--execute')",
+            "if ($SeriesS) { $args_ += @('--console', 'series-s') }",
+            "if ($opt['stream_budget'] -ne 'default') { $args_ += @('--stream-budget', $opt['stream_budget']) }",
+            "$args_ += '--'",
+            "if (-not $Intro) { $args_ += '-skipToIIS' }",
+            "$p = Start-Process -FilePath (Join-Path $bin 'larp.exe') -ArgumentList $args_ -NoNewWindow -PassThru `",
+        };
+
+        public static LaunchScript ReadLaunchScript(string installDir)
+        {
+            var r = new LaunchScript();
+            string larp = LarpDir(installDir), bin = Path.Combine(larp, "bin");
+            string path = Path.Combine(bin, "launch.ps1");
+            if (!File.Exists(path)) { r.Unknown.Add("no hay bin\\launch.ps1"); return r; }
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                string t = raw.Trim();
+                if (t == "" || t.StartsWith("#")) continue;
+                Match m;
+                if ((m = Regex.Match(t, @"^\$env:(LARP_\w+)\s*=\s*'([^']*)'$")).Success) r.Env[m.Groups[1].Value] = m.Groups[2].Value;
+                else if ((m = Regex.Match(t, @"^\$env:(LARP_\w+)\s*=\s*Join-Path \$(here|bin) '([^']+)'$")).Success)
+                    r.Env[m.Groups[1].Value] = Path.Combine(m.Groups[2].Value == "here" ? larp : bin, m.Groups[3].Value);
+                else if ((m = Regex.Match(t, @"^\$env:(LARP_\w+)\s*=\s*\$opt\['(\w+)'\]$")).Success) r.Env[m.Groups[1].Value] = "$opt:" + m.Groups[2].Value;
+                else if (t.StartsWith("$env:", StringComparison.OrdinalIgnoreCase)) r.Unknown.Add(t);
+                else if (t.Contains("$args_") && !KnownArgLines.Contains(t)) r.Unknown.Add(t);
+                else if (t.StartsWith("$opt = @{") && t != "$opt = @{ frame_rate = '60'; stream_budget = 'default' }") r.Unknown.Add(t);
+            }
+            if (!r.Env.ContainsKey("LARP_CACHE_DIR") || !r.Env.ContainsKey("LARP_DATA_DIR")) r.Unknown.Add("faltan LARP_CACHE_DIR / LARP_DATA_DIR");
+            return r;
+        }
+
+        public class Launch
+        {
+            public Process Proc;
+            public bool Direct;          // true: larp.exe arrancado por el launcher; false: por launch.ps1
+            public string Note = "";     // por qué no se pudo arrancar directo
+            public string Log = "";      // logs\play.log
+            Task copyOut, copyErr;
+            FileStream outFile, errFile;
+
+            internal void Pipe(Process p, string log)
+            {
+                Log = log;
+                outFile = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+                errFile = new FileStream(log + ".err", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+                copyOut = CopyFlushing(p.StandardOutput.BaseStream, outFile);
+                copyErr = CopyFlushing(p.StandardError.BaseStream, errFile);
+            }
+
+            // Copia y vuelca a disco a cada trozo, para que el launcher pueda leer el registro mientras se juega.
+            static async Task CopyFlushing(Stream from, FileStream to)
+            {
+                var buf = new byte[1 << 16];
+                int n;
+                while ((n = await from.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false)) > 0)
+                {
+                    await to.WriteAsync(buf, 0, n).ConfigureAwait(false);
+                    await to.FlushAsync().ConfigureAwait(false);
+                }
+            }
+
+            // Tras salir el juego: como launch.ps1, los errores al final del play.log.
+            public void Finish()
+            {
+                if (!Direct) return;
+                try { Task.WaitAll(new[] { copyOut, copyErr }, 10000); } catch { }
+                try { outFile.Dispose(); errFile.Dispose(); } catch { }
+                try
+                {
+                    string err = Log + ".err";
+                    if (File.Exists(err))
+                    {
+                        var bytes = File.ReadAllBytes(err);
+                        if (bytes.Length > 0) using (var f = new FileStream(Log, FileMode.Append)) f.Write(bytes, 0, bytes.Length);
+                        File.Delete(err);
+                    }
+                }
+                catch (Exception e) { Core.Log("No pude juntar los errores al play.log: " + e.Message); }
+            }
+        }
+
+        // Arranca el juego. extraEnv: variables LARP_* del launcher (ganan a las del script). Lanza excepción si no se puede.
+        public static Launch StartGame(string installDir, bool seriesS, bool intro, IDictionary<string, string> extraEnv)
+        {
+            string larp = LarpDir(installDir), bin = Path.Combine(larp, "bin");
+            var l = new Launch();
+            var script = ReadLaunchScript(installDir);
+            bool wantExtras = extraEnv != null && extraEnv.Count > 0;
+
+            if (!script.Ok)
+            {
+                l.Note = "bin\\launch.ps1 de esta versión trae algo que el launcher no sabe reproducir (" + string.Join("; ", script.Unknown.Take(2)) + ")";
+                Log(l.Note + (wantExtras ? ": arranco con launch.ps1 y sin las opciones avanzadas." : ": arranco con launch.ps1."));
+                string ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                var psi = new ProcessStartInfo(ps, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(bin, "launch.ps1") + "\"" + (seriesS ? " -SeriesS" : "") + (intro ? " -Intro" : ""));
+                psi.UseShellExecute = false; psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+                psi.WorkingDirectory = larp;
+                psi.EnvironmentVariables.Remove("PSModulePath");
+                l.Proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                l.Proc.OutputDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) Log(e.Data); };
+                l.Proc.ErrorDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) Log("! " + e.Data); };
+                l.Proc.Start();
+                l.Proc.BeginOutputReadLine();
+                l.Proc.BeginErrorReadLine();
+                l.Log = Path.Combine(larp, "logs", "play.log");
+                return l;
+            }
+
+            // Lo mismo que launch.ps1: game-dir.txt, options.ini, variables, argumentos, registro.
+            string gameDir = (File.ReadLines(Path.Combine(larp, "game-dir.txt")).FirstOrDefault() ?? "").Trim().TrimStart('﻿');
+            string title = Path.Combine(gameDir, GameExe);
+            if (!File.Exists(title)) throw new Exception("no está el juego en " + title);
+            var opt = new Dictionary<string, string> { { "frame_rate", "60" }, { "stream_budget", "default" } };
+            string ini = Path.Combine(larp, "options.ini");
+            if (File.Exists(ini))
+                foreach (var kv in ReadIni(ini))
+                {
+                    if (!opt.ContainsKey(kv.Key)) throw new Exception("options.ini: no es una opción: " + kv.Key);
+                    opt[kv.Key] = kv.Value.ToLowerInvariant();
+                }
+            if (!new[] { "30", "40", "60" }.Contains(opt["frame_rate"])) throw new Exception("options.ini: frame_rate es 30, 40 o 60, no " + opt["frame_rate"]);
+            if (!Regex.IsMatch(opt["stream_budget"], "^(default|[1-9][0-9]{0,6})$")) throw new Exception("options.ini: stream_budget es default o un número de MB, no " + opt["stream_budget"]);
+
+            var psi2 = new ProcessStartInfo(Path.Combine(bin, "larp.exe"));
+            psi2.UseShellExecute = false; psi2.CreateNoWindow = true;
+            psi2.RedirectStandardOutput = true; psi2.RedirectStandardError = true;
+            psi2.WorkingDirectory = larp;
+            foreach (string k in psi2.EnvironmentVariables.Keys.Cast<string>().ToList())
+                if (k.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)) psi2.EnvironmentVariables.Remove(k);
+            foreach (var kv in script.Env)
+                psi2.EnvironmentVariables[kv.Key] = kv.Value.StartsWith("$opt:") ? opt[kv.Value.Substring(5)] : kv.Value;
+            if (extraEnv != null)
+                foreach (var kv in extraEnv) psi2.EnvironmentVariables[kv.Key] = kv.Value;
+
+            var args = new List<string> { "run", "\"" + title + "\"", "--execute" };
+            if (seriesS) args.AddRange(new[] { "--console", "series-s" });
+            if (opt["stream_budget"] != "default") args.AddRange(new[] { "--stream-budget", opt["stream_budget"] });
+            args.Add("--");
+            if (!intro) args.Add("-skipToIIS");
+            psi2.Arguments = string.Join(" ", args);
+
+            string logs = Path.Combine(larp, "logs");
+            foreach (string d in new[] { psi2.EnvironmentVariables["LARP_CACHE_DIR"], psi2.EnvironmentVariables["LARP_DATA_DIR"], logs })
+                if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d);
+
+            Log(BuildLine(installDir) + " - builds oficiales: github.com/larpcity/larp/releases");
+            Log("juego: " + title + ", como Xbox Series " + (seriesS ? "S" : "X"));
+            Log("options.ini: " + opt["frame_rate"] + " fotogramas por segundo, stream budget " + opt["stream_budget"]);
+            if (extraEnv != null && extraEnv.Count > 0) Log("opciones avanzadas: " + string.Join(", ", extraEnv.Select(kv => kv.Key + "=" + kv.Value)));
+
+            l.Direct = true;
+            l.Proc = new Process { StartInfo = psi2, EnableRaisingEvents = true };
+            l.Proc.Start();
+            l.Pipe(l.Proc, Path.Combine(logs, "play.log"));
+            return l;
+        }
+
         // ---- NVIDIA: tamaño del "shader heap" (larp.exe nv-profile). -1 = no se sabe / no hay NVIDIA.
         public static int NvHeapMb(string larpExe)
         {
@@ -748,13 +977,13 @@ namespace LarpLauncher
                 case 0: return null;
                 case -2005270523: // 0x887A0005
                     return "La tarjeta gráfica se ha reiniciado (error 0x887A0005).\n\n"
-                        + "• Pulsa «Arreglar» en el ajuste de NVIDIA si aparece.\n"
+                        + "• Pulsa «Hacer el ajuste» (ajuste de NVIDIA) si aparece.\n"
                         + "• Usa el modo Series S.\n"
-                        + "• En Opciones pon «Memoria de vídeo: Baja».";
+                        + "• En Gráficos baja el «Presupuesto de texturas» o elige el perfil Bajo.";
                 case -2005270522: // 0x887A0006
-                    return "La tarjeta gráfica se ha colgado (error 0x887A0006).\n\nActualiza el driver de la gráfica, usa Series S y en Opciones pon «Memoria de vídeo: Baja».";
+                    return "La tarjeta gráfica se ha colgado (error 0x887A0006).\n\nActualiza el driver de la gráfica, usa Series S y en Gráficos baja el «Presupuesto de texturas».";
                 case -1073740791:
-                    return "Se ha usado la gráfica equivocada o se ha quedado sin memoria de vídeo.\n\nUsa el modo Series S y en Opciones pon «Memoria de vídeo: Muy baja».";
+                    return "Se ha usado la gráfica equivocada o se ha quedado sin memoria de vídeo.\n\nUsa el modo Series S y en Gráficos elige el perfil Mínimo.";
                 case -1073741819:
                     return (gpu != null && gpu.Vendor == "amd")
                         ? "El programa se ha cerrado por un fallo (0xC0000005), típico de AMD.\n\nAsegúrate de tener la última versión (Buscar actualizaciones) y el driver de AMD al día."
@@ -820,37 +1049,26 @@ namespace LarpLauncher
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
         static extern void SHCreateItemFromParsingName(string pszPath, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem ppv);
 
-        public static string Pick(IWin32Window owner, string title, string initial)
+        // owner: ventana dueña (HWND). null si se cancela. Si Windows no tiene el diálogo moderno, lanza excepción.
+        public static string Pick(IntPtr owner, string title, string initial)
         {
-            try
+            var dlg = (IFileOpenDialog)new FileOpenDialogRCW();
+            dlg.SetOptions(0x20 | 0x40 | 0x800); // PICKFOLDERS | FORCEFILESYSTEM | PATHMUSTEXIST
+            dlg.SetTitle(title);
+            dlg.SetOkButtonLabel("Elegir esta carpeta");
+            if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial))
             {
-                var dlg = (IFileOpenDialog)new FileOpenDialogRCW();
-                dlg.SetOptions(0x20 | 0x40 | 0x800); // PICKFOLDERS | FORCEFILESYSTEM | PATHMUSTEXIST
-                dlg.SetTitle(title);
-                dlg.SetOkButtonLabel("Elegir esta carpeta");
-                if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial))
-                {
-                    IShellItem item;
-                    SHCreateItemFromParsingName(initial, IntPtr.Zero, typeof(IShellItem).GUID, out item);
-                    dlg.SetFolder(item);
-                }
-                int hr = dlg.Show(owner == null ? IntPtr.Zero : owner.Handle);
-                if (hr != 0) return null;
-                IShellItem res;
-                dlg.GetResult(out res);
-                string path;
-                res.GetDisplayName(0x80058000, out path); // SIGDN_FILESYSPATH
-                return path;
+                IShellItem item;
+                SHCreateItemFromParsingName(initial, IntPtr.Zero, typeof(IShellItem).GUID, out item);
+                dlg.SetFolder(item);
             }
-            catch
-            {
-                using (var fb = new FolderBrowserDialog())
-                {
-                    fb.Description = title;
-                    if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial)) fb.SelectedPath = initial;
-                    return fb.ShowDialog(owner) == DialogResult.OK ? fb.SelectedPath : null;
-                }
-            }
+            int hr = dlg.Show(owner);
+            if (hr != 0) return null;
+            IShellItem res;
+            dlg.GetResult(out res);
+            string path;
+            res.GetDisplayName(0x80058000, out path); // SIGDN_FILESYSPATH
+            return path;
         }
     }
 
@@ -867,10 +1085,11 @@ namespace LarpLauncher
             if (args.Length >= 2 && args[0] == "--prueba-autoactualizacion") return SelfUpdateTest(args[1]);
             if (args.Length >= 4 && args[0] == "--prueba-partidas") return SavesTest(args[1], args[2], args[3]);
             if (args.Length >= 2 && args[0] == "--captura") return Capture(args[1]);
+            if (args.Length >= 3 && args[0] == "--preparar") return Prepare(args);
 
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.ThreadException += (s, e) => MessageBox.Show("Error inesperado:\n\n" + e.Exception.Message, "Larp Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (args.Length >= 2 && args[0] == "--icono") return Gui.WriteIcon(args[1]);
+            if (args.Length >= 3 && args[0] == "--prueba-arranque") return LaunchScriptTest(args[1], args[2]);
+
             bool created;
             using (var mutex = new Mutex(true, "LarpLauncher-una-sola-ventana", out created))
             {
@@ -882,40 +1101,78 @@ namespace LarpLauncher
                     {
                         try { got = mutex.WaitOne(20000); } catch (AbandonedMutexException) { got = true; }
                     }
-                    if (!got) { MessageBox.Show("Larp Launcher ya está abierto.", "Larp Launcher"); return 0; }
+                    if (!got) { Gui.AlreadyOpen(); return 0; }
                 }
-                Application.Run(new MainForm());
+                Gui.Run(false, null);
                 try { mutex.ReleaseMutex(); } catch { }
             }
             return 0;
         }
 
-        // Captura de la ventana principal y de la de partidas (para revisar el diseño sin tocar nada).
+        // Lo mismo que «Instalar y preparar», sin ventana, para dejarle el launcher listo a alguien:
+        //   --preparar <carpetaJuego> <archivoLog> [partida.zip nombre]
+        // Instala junto al exe (como la ventana), guarda las carpetas en LarpLauncher.ini y, si se da,
+        // importa una partida y la deja elegida. No abre el juego.
+        static int Prepare(string[] a)
+        {
+            string log = a[2];
+            Core.LogSink = s => File.AppendAllText(log, s + "\r\n");
+            try
+            {
+                var cfg = Config.Load();
+                string inst = cfg.InstallDir != "" ? cfg.InstallDir : AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+                string game = Core.FindGameDir(a[1]);
+                if (game == null) throw new Exception("no encuentro game_scarlett_master.exe en " + a[1]);
+                string warn = Core.GameWarning(game);
+                if (warn != null) Core.Log("Aviso: " + warn);
+                if (!Core.IsWritableDir(inst)) throw new Exception("no puedo escribir en " + inst);
+
+                cfg.InstallDir = inst;
+                cfg.GameDir = game;
+                cfg.Save();
+
+                var gpus = Core.DetectGpus();
+                var gpu = Core.MainGpu(gpus);
+                Core.Log("Gráfica: " + (gpu == null ? "?" : gpu.Name + " " + gpu.VramText));
+                var rel = Core.FindRelease(Core.Flavor(gpu), cfg.Channel == "pruebas");
+                Core.Log("Versión elegida: " + rel.Tag + " (" + rel.AssetName + ")");
+                int last = -10;
+                Core.Install(rel, inst, (t, p) => { if (p < 0 || p >= last + 10) { last = p; Core.Log(t + (p >= 0 ? " " + p + " %" : "")); } }, false);
+                Core.WriteGameDir(inst, game);
+                if (gpus.Count > 1) Core.SetHighPerformanceGpu(Core.LarpExe(inst));
+                Core.Log("Instalado " + Core.InstalledTag(inst) + " en " + Core.LarpDir(inst) + ", juego en " + game);
+
+                Saves.EnsureLibrary(inst);
+                if (a.Length >= 5)
+                {
+                    var s = Saves.ImportZip(inst, a[3], a[4]);
+                    cfg.SaveSet = s.Id;
+                    cfg.Save();
+                    Core.Log("Partida «" + s.Name + "» importada y elegida: " + s.Summary);
+                }
+                Core.Log("LISTO");
+                return 0;
+            }
+            catch (Exception e) { Core.Log("ERROR: " + e.Message); return 1; }
+        }
+
+        // Capturas de cada página (para revisar el diseño sin tocar nada): <base>-inicio.png, -partidas.png...
+        // Comprueba, sin arrancar nada, si el launcher sabe reproducir el launch.ps1 de una instalación.
+        static int LaunchScriptTest(string inst, string log)
+        {
+            var r = Core.ReadLaunchScript(inst);
+            var sb = new StringBuilder();
+            sb.AppendLine("ok=" + r.Ok);
+            foreach (var u in r.Unknown) sb.AppendLine("desconocido: " + u);
+            foreach (var kv in r.Env) sb.AppendLine(kv.Key + " = " + kv.Value);
+            File.WriteAllText(log, sb.ToString());
+            return r.Ok ? 0 : 1;
+        }
+
         static int Capture(string pngBase)
         {
-            Application.EnableVisualStyles();
-            var f = new MainForm { CaptureMode = true, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40) };
-            f.Shown += async (s, e) =>
-            {
-                await Task.Delay(1500);
-                f.CaptureTo(pngBase + "-principal.png");
-                f.CaptureOptions(pngBase + "-opciones.png");
-                f.ShowSetupForCapture();
-                await Task.Delay(500);
-                f.CaptureTo(pngBase + "-config.png");
-                var cfgSet = Config.Load();
-                var p = new PartidasForm(cfgSet.InstallDir, cfgSet.SaveSet, f.UiScale) { StartPosition = FormStartPosition.Manual, Location = new Point(60, 60) };
-                p.Shown += async (s2, e2) =>
-                {
-                    await Task.Delay(1500);
-                    MainForm.ScreenShot(p, pngBase + "-partidas.png");
-                    p.Close();
-                    f.Close();
-                };
-                p.Show(f);
-            };
-            Application.Run(f);
-            return 0;
+            try { Gui.Run(true, pngBase); return 0; }
+            catch (Exception e) { File.WriteAllText(pngBase + "-error.txt", e.ToString()); return 1; }
         }
 
         // Prueba del cargador de partidas sobre una carpeta Larp de mentira (no abre el juego).

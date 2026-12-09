@@ -12,36 +12,48 @@ LA PRIMERA VEZ
 2. Paso 1: elige dónde instalar (por defecto, esta misma carpeta).
 3. Paso 2: elige la carpeta de tu juego. Vale una carpeta de más arriba:
    el launcher busca el juego dentro.
-4. Pulsa «Instalar y preparar todo». Descarga LarpCity (unos 130 MB)
-   desde su página oficial: https://github.com/larpcity/larp/releases
+4. Pulsa «Instalar». Descarga LarpCity (unos 130 MB) desde su página
+   oficial (https://github.com/larpcity/larp/releases) y deja los
+   gráficos en el perfil que mejor va con tu PC.
 5. Con una tarjeta NVIDIA te pedirá permiso de administrador una vez para
    un ajuste del driver. Pulsa «Sí».
-6. Pulsa JUGAR.
-   La primera partida tarda 30-60 minutos en preparar los gráficos (barra
-   arriba). No lo cierres. Las siguientes veces arranca rápido.
+6. Pulsa «Jugar».
+   La primera partida tarda 10-60 minutos en preparar los gráficos; el
+   launcher enseña el progreso abajo. Si lo cierras a medias no se pierde
+   lo ya preparado. Las siguientes veces arranca rápido.
 
 DESPUÉS
 -------
-- Abre el launcher y pulsa JUGAR. Al abrirlo se actualiza solo (el
+- Abre el launcher y pulsa «Jugar». Al abrirlo se actualiza solo (el
   launcher y LarpCity). Tus partidas, ajustes y caché nunca se borran.
 - Última versión del launcher:
   https://github.com/SrCapuchino/larp-launcher/releases/latest
 - Modo Series S: recomendado si tu gráfica tiene menos de 16 GB.
 
+GRÁFICOS Y RENDIMIENTO
+----------------------
+- «Gráficos»: elige un perfil (Mínimo, Bajo, Equilibrado, Alto, Ultra)
+  o cambia cada ajuste. Se notan la próxima vez que abras el juego.
+- «Rendimiento»: lo que sé de tu PC y el perfil que te recomiendo.
+  Después de jugar te dice a cuántos fps fue, cuánta memoria de vídeo
+  usó y qué cambiaría, con un botón para aplicarlo.
+- Gráfica de 6 GB o menos: perfil Mínimo. Si el juego se cierra o da
+  tirones, baja el «Presupuesto de texturas».
+
 PARTIDAS
 --------
 El juego no tiene menú para elegir partida: siempre sigue por el último
-guardado. El launcher sí: arriba eliges con qué partida juegas.
+guardado. El launcher sí: en Inicio, pulsa el nombre de la partida para cambiarla.
 - «Partidas» > «Añadir partida»: importa un .zip (como un data.zip),
   una carpeta, o empieza una partida de cero.
-- «Seguir desde este guardado»: crea una partida nueva que sigue desde
+- «Seguir desde aquí» (en un guardado): crea una partida nueva que sigue desde
   un guardado más antiguo. La original no se toca.
-- «Exportar .zip»: para pasarle tu partida a otra persona.
+- «Exportar»: un .zip para pasarle tu partida a otra persona.
 - Al cerrar el juego, el progreso vuelve a su partida. Antes de cada
   cambio se hace una copia de seguridad en Larp\partidas\_copias.
 - En el juego: F10 ajustes, F9 rendimiento, F7 primera persona.
 - Si el juego se cierra con un error, el launcher te dice qué hacer y
   puede crear un informe de errores.
 
-Tus partidas están en  Larp\data  (botón «Mis partidas»).
+Tus partidas están en  Larp\partidas  (Partidas > Abrir carpeta).
 No contiene ni descarga archivos del juego: necesitas tu propia copia.

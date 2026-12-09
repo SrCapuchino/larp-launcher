@@ -1,0 +1,361 @@
+// Análisis: qué perfil le va a un PC, y qué pasó en la última partida según logs\play.log de LarpCity.
+//
+// play.log trae cada 5 segundos dos líneas de larp_gpu::host:
+//   "37.0 fps, 27.1 ms/frame (…), 3396 draws/frame; dropped per frame: 0 without a host pipeline (0 being made), …; the card about 100% busy"
+//   "  card memory, the system's count: the card's own in use 6821 MB of a budget of 11175 MB, the PC's shared with the card in use 869 MB of 15188 MB"
+// y al compilar: "pipelines: those of the title's creations in earlier runs are queued listed=N queued=N …",
+// "(N being made)" en las líneas de arriba y "pipelines: every queued one is made" al acabar.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace LarpLauncher
+{
+    class Verdict
+    {
+        public string ProfileId = "equilibrado";
+        public string Headline = "";
+        public List<string> Reasons = new List<string>();
+        public List<string> Warnings = new List<string>();
+    }
+
+    class Change
+    {
+        public string Key, Value;
+        public Change(string k, string v) { Key = k; Value = v; }
+    }
+
+    class Advice
+    {
+        public string Title = "", Detail = "";
+        public bool Bad;                       // problema (rojo) o mejora posible
+        public List<Change> Changes = new List<Change>();
+        public string Action = "";             // acción especial: "pagefile", "nvidia"
+        public string ActionLabel = "Aplicar";
+    }
+
+    class Sample
+    {
+        public double Seconds, Fps, Ms;
+        public int Draws, BeingMade, Busy;
+        public int VramUsed, VramBudget, SharedUsed;
+        public bool Gameplay { get { return Draws >= 800 && BeingMade == 0; } }
+    }
+
+    class Session
+    {
+        public string LarpBuild = "", Console = "", Resolution = "";
+        public DateTime Start, End;
+        public List<Sample> Samples = new List<Sample>();
+        public int Queued = -1, Made = -1;      // compilación: en cola al empezar y hechos al acabar
+        public int LastBeingMade = -1;
+        public bool CompileDone;
+        public bool CommitLow;                  // Windows se quedó sin margen de memoria virtual
+        public int CommitUsedMb, CommitLimitMb;
+        public bool DeviceRemoved, Watchdog;
+        public bool GpuUpload;                  // la gráfica deja al procesador escribir en su memoria (ReBAR)
+        public string Settings = "";            // "3 of 103 options set: …"
+
+        public List<Sample> Play { get { return Samples.Where(s => s.Gameplay).ToList(); } }
+        public TimeSpan Length { get { return End > Start ? End - Start : TimeSpan.Zero; } }
+        public TimeSpan PlayTime { get { return TimeSpan.FromSeconds(Play.Count * 5); } }
+        public double AvgFps { get { var p = Play; return p.Count == 0 ? 0 : p.Average(s => s.Fps); } }
+        public double LowFps { get { var p = Play.Select(s => s.Fps).OrderBy(x => x).ToList(); return p.Count == 0 ? 0 : p[(int)Math.Floor(p.Count * 0.1)]; } }
+        public double AvgBusy { get { var p = Play; return p.Count == 0 ? 0 : p.Average(s => s.Busy); } }
+        public int VramPeak { get { return Samples.Count == 0 ? 0 : Samples.Max(s => s.VramUsed); } }
+        public int VramBudget { get { return Samples.Count == 0 ? 0 : Samples.Max(s => s.VramBudget); } }
+        public int SharedPeak { get { return Samples.Count == 0 ? 0 : Samples.Max(s => s.SharedUsed); } }
+        public bool HasPlay { get { return Play.Count >= 6; } }   // al menos medio minuto jugando
+    }
+
+    static class Analysis
+    {
+        // ---------- hardware ----------
+        public static Verdict Recommend(Hardware h)
+        {
+            var v = new Verdict();
+            var g = h.Gpu;
+            double vram = g != null ? g.VramGb : 0;
+            double score = h.Class.Score;
+
+            if (g == null) { v.ProfileId = "bajo"; v.Headline = "No he podido ver tu gráfica"; v.Reasons.Add("Uso un perfil prudente hasta que juegues una partida y pueda medirla."); return v; }
+            if (!h.Class.Supported) v.Warnings.Add("Tu " + g.Name + " no sirve para LarpCity: " + h.Class.Why + ". El juego no arrancará o fallará al entrar en el mundo.");
+
+            if (vram > 0 && vram <= 6.5) { v.ProfileId = "minimo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo hay que ahorrar memoria: Series S, 1080p y texturas un nivel menos."); }
+            else if (vram > 0 && vram <= 8.5) { v.ProfileId = "bajo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo, Series S a 1080p y algo menos de presupuesto de texturas evitan cierres."); }
+            else if (vram > 0 && vram <= 12.5) { v.ProfileId = score >= 1.3 || score == 0 ? "equilibrado" : "bajo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo va bien como Series S; Series X pide 16 GB."); }
+            else
+            {
+                v.ProfileId = score >= 2.4 ? "ultra" : score >= 1.7 || score == 0 ? "alto" : "equilibrado";
+                v.Reasons.Add("Con " + Gb(vram) + " de vídeo puedes jugar como Series X.");
+            }
+            if (score > 0 && score < 0.7 && v.ProfileId != "minimo") { v.ProfileId = "minimo"; v.Reasons.Add("Tu gráfica es de gama de entrada para este juego: mejor 30 fps estables."); }
+            if (h.Class.DlssFrameGen && (v.ProfileId == "equilibrado" || v.ProfileId == "alto" || v.ProfileId == "ultra"))
+                v.Reasons.Add("Tu gráfica tiene generación de fotogramas de DLSS: el perfil la activa (2x).");
+            else if (h.Class.Dlss) v.Reasons.Add("Tu gráfica tiene DLSS: el perfil lo usa en modo Rendimiento.");
+
+            if (h.Ram > 0 && h.RamGb < 15) v.Warnings.Add("Tienes " + Gb(h.RamGb) + " de RAM. El juego pide 16 GB: cierra el navegador y todo lo que puedas antes de jugar.");
+            else if (h.Ram > 0 && h.RamGb < 24) v.Reasons.Add("Con " + Gb(h.RamGb) + " de RAM, LarpCity limita solo los hilos que compilan los gráficos.");
+            if (h.CommitLimit > 0 && h.CommitGb < 40)
+                v.Warnings.Add("La memoria virtual de Windows (RAM más archivo de paginación) es de " + Gb(h.CommitGb) + ". En otros PCs el juego ha llegado a usar casi 40 GB entre todo: sube el archivo de paginación para que no se cierre.");
+            if (h.DiskKind == "HDD") v.Warnings.Add("LarpCity está en un disco duro mecánico. La primera preparación de gráficos y las cargas serán mucho más lentas: si puedes, ponlo en un SSD.");
+            if (g.Vendor == "nvidia" && g.DriverText != "" && Regex.IsMatch(g.DriverText, @"^\d{3}\.") && int.Parse(g.DriverText.Substring(0, 3)) < 560)
+                v.Warnings.Add("Tu driver de NVIDIA (" + g.DriverText + ") es viejo. Actualízalo desde la app de NVIDIA o nvidia.com.");
+
+            var p = Profiles.Find(v.ProfileId);
+            v.Headline = "Te recomiendo el perfil " + p.Name;
+            return v;
+        }
+
+        public static string Gb(double gb) { return Math.Round(gb).ToString("0") + " GB"; }
+
+        // ---------- registro ----------
+        static readonly Regex RxFps = new Regex(@"^(\S+)\s+INFO larp_gpu::host: ([\d.]+) fps, ([\d.]+) ms/frame .*?(\d+) draws/frame;.*?\((\d+) being made\).*?the card about (\d+)% busy", RegexOptions.Compiled);
+        static readonly Regex RxMem = new Regex(@"card's own in use (\d+) MB of a budget of (\d+) MB, the PC's shared with the card in use (\d+) MB", RegexOptions.Compiled);
+        static readonly Regex RxTime = new Regex(@"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z)", RegexOptions.Compiled);
+        static readonly Regex RxAnsi = new Regex(@"\x1b\[[0-9;]*m", RegexOptions.Compiled);
+
+        public static string PlayLog(string installDir) { return Path.Combine(Core.LarpDir(installDir), "logs", "play.log"); }
+
+        public static Session Read(string path) { return File.Exists(path) ? Parse(ReadShared(path)) : null; }
+
+        // El juego tiene el archivo abierto mientras se juega: se lee sin bloquearlo.
+        public static string ReadShared(string path)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var sr = new StreamReader(fs, Encoding.UTF8)) return sr.ReadToEnd();
+        }
+
+        public static Session Parse(string text)
+        {
+            var p = new SessionParser();
+            p.Feed(text + "\n");
+            return p.S;
+        }
+
+        // Lee el play.log a trozos (mientras el juego lo escribe): cada Feed añade lo nuevo, las líneas a medias esperan.
+        public class SessionParser
+        {
+            public readonly Session S = new Session();
+            Sample last;
+            DateTime first = DateTime.MinValue;
+            string partial = "";
+            long pos;
+
+            // Lee lo que se haya añadido al archivo desde la última vez.
+            public void FeedFile(string path)
+            {
+                if (!File.Exists(path)) return;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (fs.Length < pos) { pos = 0; partial = ""; }   // archivo nuevo
+                    fs.Seek(pos, SeekOrigin.Begin);
+                    var buf = new byte[fs.Length - pos];
+                    int n = 0, r;
+                    while (n < buf.Length && (r = fs.Read(buf, n, buf.Length - n)) > 0) n += r;
+                    pos += n;
+                    Feed(Encoding.UTF8.GetString(buf, 0, n));
+                }
+            }
+
+            public void Feed(string chunk)
+            {
+                string text = partial + chunk;
+                int cut = text.LastIndexOf('\n');
+                if (cut < 0) { partial = text; return; }
+                partial = text.Substring(cut + 1);
+                foreach (string raw in text.Substring(0, cut).Split('\n')) Line(raw);
+                S.Start = first;
+            }
+
+            void Line(string raw)
+            {
+                var s = S;
+                string l = RxAnsi.Replace(raw, "").TrimEnd('\r');
+                if (l.Length == 0) return;
+                var tm = RxTime.Match(l);
+                DateTime t = DateTime.MinValue;
+                if (tm.Success && DateTime.TryParse(tm.Groups[1].Value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t))
+                {
+                    if (first == DateTime.MinValue) first = t;
+                    s.End = t;
+                }
+                if (l.StartsWith("console ")) s.Console = l.Substring(8).Trim();
+                else if (l.StartsWith("settings ") && l.Contains("options set")) s.Settings = l.Substring(9).Trim();
+                else if (l.StartsWith("resolution ") && l.Contains("output size this run:"))
+                {
+                    var m = Regex.Match(l, @"run: (\d+x\d+)"); if (m.Success) s.Resolution = m.Groups[1].Value;
+                }
+                if (!tm.Success) return;
+
+                Match f;
+                if ((f = RxFps.Match(l)).Success)
+                {
+                    last = new Sample
+                    {
+                        Seconds = (t - first).TotalSeconds,
+                        Fps = D(f.Groups[2].Value), Ms = D(f.Groups[3].Value),
+                        Draws = int.Parse(f.Groups[4].Value), BeingMade = int.Parse(f.Groups[5].Value), Busy = int.Parse(f.Groups[6].Value),
+                    };
+                    s.Samples.Add(last);
+                    s.LastBeingMade = last.BeingMade;
+                    return;
+                }
+                if (last != null && (f = RxMem.Match(l)).Success)
+                {
+                    last.VramUsed = int.Parse(f.Groups[1].Value); last.VramBudget = int.Parse(f.Groups[2].Value); last.SharedUsed = int.Parse(f.Groups[3].Value);
+                    return;
+                }
+                if (l.Contains("larp build "))
+                {
+                    var m = Regex.Match(l, @"larp build (\S+)"); if (m.Success) s.LarpBuild = m.Groups[1].Value;
+                }
+                else if (l.Contains("pipelines: those of the title's creations in earlier runs are queued"))
+                {
+                    var m = Regex.Match(l, @"queued=(\d+)"); if (m.Success) s.Queued = int.Parse(m.Groups[1].Value);
+                }
+                else if (l.Contains("pipelines: every queued one is made"))
+                {
+                    s.CompileDone = true;
+                    var m = Regex.Match(l, @"made=(\d+)"); if (m.Success) s.Made = int.Parse(m.Groups[1].Value);
+                }
+                else if (l.Contains("commit headroom fell below"))
+                {
+                    s.CommitLow = true;
+                    var m = Regex.Match(l, @"used_mib=(\d+) limit_mib=(\d+)");
+                    if (m.Success) { s.CommitUsedMb = int.Parse(m.Groups[1].Value); s.CommitLimitMb = int.Parse(m.Groups[2].Value); }
+                }
+                else if (l.Contains("card memory the CPU maps") && l.Contains("supported=true")) s.GpuUpload = true;
+                else if (Regex.IsMatch(l, @"device removed|DEVICE_REMOVED|0x887A000[56]", RegexOptions.IgnoreCase) && !l.Contains("LARP_D3D12_DRED")) s.DeviceRemoved = true;
+                else if (l.Contains("watchdog") && l.Contains("kill")) s.Watchdog = true;
+            }
+        }
+
+        static double D(string x) { return double.Parse(x, CultureInfo.InvariantCulture); }
+
+        // Progreso de la compilación de gráficos para mostrar mientras se juega: (hechos, total) o null si no compila.
+        public static Tuple<int, int> CompileProgress(Session s)
+        {
+            if (s == null || s.CompileDone || s.LastBeingMade <= 0) return null;
+            int total = Math.Max(s.Queued, s.LastBeingMade);
+            return Tuple.Create(Math.Max(0, total - s.LastBeingMade), total);
+        }
+
+        // ---------- consejos ----------
+        static readonly string[] ModeSteps = { "native", "quality", "balanced", "performance", "ultra performance" };
+
+        public static List<Advice> Advise(Session s, Hardware h, SettingsStore st, int target, int lastExit)
+        {
+            var list = new List<Advice>();
+            Func<string, string> get = k => st.Get(Catalog.Find(k));
+            string console = get("consola");
+            string mode = get("upscaler_mode"); if (mode == "default") mode = "performance";
+            string res = get("resolution"); if (res == "default") res = "1920x1080";
+            string fg = get("frame_generation");
+            string mem = get("memoria");
+            int resH = 1080; { var m = Regex.Match(res, @"x(\d+)"); if (m.Success) resH = int.Parse(m.Groups[1].Value); }
+
+            // Cierres con error.
+            if (lastExit == -2005270523 || lastExit == -2005270522 || s.DeviceRemoved)
+            {
+                var a = new Advice { Bad = true, Title = "La gráfica se reinició durante la partida",
+                    Detail = "Suele ser por quedarse sin memoria de vídeo o, en NVIDIA, por el ajuste del driver. Bajo el presupuesto de texturas y uso Series S." };
+                if (console == "x") a.Changes.Add(new Change("consola", "s"));
+                a.Changes.Add(new Change("memoria", h.Gpu != null && h.Gpu.VramGb <= 8.5 ? "2000" : "2500"));
+                list.Add(a);
+            }
+            if (s.CommitLow)
+                list.Add(new Advice { Bad = true, Action = "pagefile", ActionLabel = "Abrir memoria virtual",
+                    Title = "Windows se quedó sin memoria virtual",
+                    Detail = "Se usaron " + (s.CommitUsedMb / 1024) + " de " + (s.CommitLimitMb / 1024) + " GB entre RAM y archivo de paginación. Si se agota, el juego se cierra. "
+                           + "En la ventana que abro: Opciones avanzadas, Memoria virtual, Cambiar, y deja que Windows la administre en un SSD con espacio (o pon 32 GB o más)." });
+
+            if (!s.HasPlay) return list;
+
+            double avg = s.AvgFps, busy = s.AvgBusy;
+            double vramRatio = s.VramBudget > 0 ? (double)s.VramPeak / s.VramBudget : 0;
+            bool slow = avg < target * 0.9;
+
+            // Memoria de vídeo llena.
+            if (vramRatio >= 0.93 || s.SharedPeak > 2500)
+            {
+                var a = new Advice { Bad = true, Title = "La memoria de vídeo va llena",
+                    Detail = "Llegó a " + Mb(s.VramPeak) + " de " + Mb(s.VramBudget) + (s.SharedPeak > 2500 ? ", y " + Mb(s.SharedPeak) + " se desbordaron a la RAM" : "") + ". Eso da tirones y cierres." };
+                string lower = NextLower(mem, h);
+                if (lower != null) a.Changes.Add(new Change("memoria", lower));
+                else if (get("texture_detail") == "default") a.Changes.Add(new Change("texture_detail", "1 level down"));
+                if (console == "x") a.Changes.Add(new Change("consola", "s"));
+                if (a.Changes.Count > 0) list.Add(a);
+            }
+
+            if (slow && busy >= 88)
+            {
+                // La gráfica no da más: pedirle menos.
+                var a = new Advice { Bad = true, Title = "La gráfica va al límite",
+                    Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %. Para llegar a {2} hay que pedirle menos.", avg, busy, target) };
+                int i = Array.IndexOf(ModeSteps, mode);
+                if (console == "x") a.Changes.Add(new Change("consola", "s"));
+                else if (i >= 0 && i < ModeSteps.Length - 2) a.Changes.Add(new Change("upscaler_mode", ModeSteps[i + 1]));
+                else if (resH > 1080) a.Changes.Add(new Change("resolution", "1920x1080"));
+                else if (target > 30) a.Changes.Add(new Change("fps", target > 40 ? "40" : "30"));
+                if (h.Class.DlssFrameGen && (fg == "default" || fg == "off"))
+                {
+                    a.Changes.Add(new Change("frame_generation", "2x"));
+                    a.Changes.Add(new Change("frame_generator", "dlss"));
+                }
+                if (a.Changes.Count > 0) list.Add(a);
+            }
+            else if (slow && busy < 75)
+            {
+                // La gráfica espera: el límite es el procesador o la carga de datos.
+                var a = new Advice { Bad = true, Title = "El procesador no llega",
+                    Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %: la gráfica espera. Bajar gráficos no ayuda; un límite de fps más bajo da una imagen más estable.", avg, busy) };
+                if (target > 40) a.Changes.Add(new Change("fps", "40"));
+                else if (target > 30) a.Changes.Add(new Change("fps", "30"));
+                if ((fg == "default" || fg == "off") && (h.Class.DlssFrameGen || h.Gpu != null))
+                {
+                    a.Changes.Add(new Change("frame_generation", "2x"));
+                    a.Changes.Add(new Change("frame_generator", h.Class.DlssFrameGen ? "dlss" : "fsr"));
+                }
+                if (a.Changes.Count > 0) list.Add(a);
+            }
+            else if (!slow && busy < 70 && vramRatio < 0.8)
+            {
+                // Sobra potencia: se puede subir calidad.
+                var a = new Advice { Title = "Te sobra potencia",
+                    Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %. Puedes ganar nitidez sin perder fluidez.", avg, busy) };
+                int i = Array.IndexOf(ModeSteps, mode);
+                if (i > 1) a.Changes.Add(new Change("upscaler_mode", ModeSteps[i - 1]));
+                else if (h.ScreenH > resH && resH < 1440) a.Changes.Add(new Change("resolution", "2560x1440"));
+                if (a.Changes.Count > 0) list.Add(a);
+            }
+            else if (!slow)
+                list.Add(new Advice { Title = "Todo en orden", Detail = string.Format("Media de {0:0} fps, cerca de tu objetivo de {1}. No hace falta cambiar nada.", avg, target) });
+
+            return list;
+        }
+
+        static string NextLower(string mem, Hardware h)
+        {
+            string[] steps = { "default", "3500", "3000", "2500", "2000", "1500" };
+            if (mem == "auto") mem = AutoMemory(h);
+            int i = Array.IndexOf(steps, mem);
+            return i >= 0 && i < steps.Length - 1 ? steps[i + 1] : null;
+        }
+
+        // Lo que vale "Automático" en el presupuesto de texturas.
+        public static string AutoMemory(Hardware h)
+        {
+            if (h == null || h.Gpu == null || h.Gpu.Vram <= 0) return "default";
+            double gb = h.Gpu.VramGb;
+            return gb <= 6.5 ? "2000" : gb <= 8.5 ? "2500" : "default";
+        }
+
+        public static string Mb(int mb) { return (mb / 1024.0).ToString("0.0", SaveSet.Es) + " GB"; }
+    }
+}
