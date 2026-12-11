@@ -50,7 +50,7 @@ namespace LarpLauncher
         public static void AlreadyOpen()
         {
             LoadTheme();
-            Dialog.Show(null, "Larp Launcher ya está abierto", "Busca su ventana en la barra de tareas.", "Vale");
+            Dialog.Show(null, "Rampa ya está abierto", "Busca su ventana en la barra de tareas.", "Vale");
         }
 
         // ---- recursos ----
@@ -133,7 +133,8 @@ namespace LarpLauncher
         }
 
         // ---- logo ----
-        // Señal ámbar con una L cuyo pie sigue en línea discontinua, como una carretera. Caja de 100×100.
+        // Rampa: señal ámbar con una rampa que sube hacia la derecha y una bola que sale disparada de ella,
+        // dejando una estela de dos trazos. Caja de 100×100.
         public static DrawingGroup Logo(bool detailed)
         {
             var g = new DrawingGroup();
@@ -141,12 +142,16 @@ namespace LarpLauncher
             var ink = new SolidColorBrush(Color.FromRgb(0x15, 0x26, 0x29));
             g.Children.Add(new GeometryDrawing(sodium, null, new RectangleGeometry(new Rect(0, 0, 100, 100), 22, 22)));
             if (detailed) g.Children.Add(new GeometryDrawing(null, new Pen(ink, 4.5), new RectangleGeometry(new Rect(8.5, 8.5, 83, 83), 14, 14)));
-            var L = new GeometryGroup();
-            L.Children.Add(new RectangleGeometry(new Rect(26, 21, 17, 57), 2, 2));
-            L.Children.Add(new RectangleGeometry(new Rect(26, 61, 33, 17), 2, 2));
-            L.Children.Add(new RectangleGeometry(new Rect(64, 65.5, 9, 8), 1.5, 1.5));
-            L.Children.Add(new RectangleGeometry(new Rect(77.5, 65.5, 9, 8), 1.5, 1.5));
-            g.Children.Add(new GeometryDrawing(ink, null, L));
+            // La rampa: cuña con la punta alta a la derecha y el borde de salida algo redondeado.
+            g.Children.Add(new GeometryDrawing(ink, null, Geometry.Parse("M20,77 L66,77 Q70,77 70,73 L70,49 Q70,45 66.5,47 L21.5,73 Q17,76 20,77 Z")));
+            // La bola, ya en el aire, y su estela.
+            g.Children.Add(new GeometryDrawing(ink, null, new EllipseGeometry(new Point(76, 29), 9.5, 9.5)));
+            if (detailed)
+            {
+                var trail = new Pen(ink, 4.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                g.Children.Add(new GeometryDrawing(null, trail, Geometry.Parse("M53,45 L62,38")));
+                g.Children.Add(new GeometryDrawing(null, trail, Geometry.Parse("M44,42 L49,38")));
+            }
             return g;
         }
 

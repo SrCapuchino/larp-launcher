@@ -55,7 +55,7 @@ namespace LarpLauncher
             try { if (File.Exists(logFile) && new FileInfo(logFile).Length > 2000000) File.Delete(logFile); } catch { }
             Core.LogSink = AppendLog;
 
-            Title = "Larp Launcher";
+            Title = "Rampa";
             Width = 1200; Height = 790; MinWidth = 1040; MinHeight = 700;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = Gui.B("Night");
@@ -89,7 +89,7 @@ namespace LarpLauncher
             // Barra lateral.
             var side = new DockPanel { Background = Gui.B("Deep") };
             var sideBorder = new Border { Child = side, BorderBrush = Gui.B("Line"), BorderThickness = new Thickness(0, 0, 1, 0) };
-            var brand = Gui.H(Gui.LogoImage(40), Gui.Gap(Gui.V(Gui.T("Larp Launcher", "H3", 17.5), Gui.T("para LarpCity", "Small", 12)), 12, 1, 0, 0));
+            var brand = Gui.H(Gui.LogoImage(40), Gui.Gap(Gui.V(Gui.T("Rampa", "H3", 17.5), Gui.T("launcher", "Small", 12)), 12, 1, 0, 0));
             brand.Margin = new Thickness(22, 26, 16, 30);
             DockPanel.SetDock(brand, Dock.Top);
             side.Children.Add(brand);
@@ -97,7 +97,7 @@ namespace LarpLauncher
             var foot = new StackPanel { Margin = new Thickness(22, 0, 16, 20) };
             sideLarp = Gui.T("", "Small", 12);
             foot.Children.Add(sideLarp);
-            foot.Children.Add(Gui.Gap(Gui.T("Launcher v" + Core.OwnVersion, "Small", 12), 0, 2, 0, 0));
+            foot.Children.Add(Gui.Gap(Gui.T("Rampa v" + Core.OwnVersion, "Small", 12), 0, 2, 0, 0));
             ((TextBlock)foot.Children[1]).Foreground = Gui.B("Dim");
             DockPanel.SetDock(foot, Dock.Bottom);
             side.Children.Add(foot);
@@ -237,7 +237,7 @@ namespace LarpLauncher
         // ---------- arranque ----------
         async Task OnStart()
         {
-            Core.Log("Larp Launcher v" + Core.OwnVersion + ", ajustes en " + cfg.FilePath);
+            Core.Log("Rampa v" + Core.OwnVersion + ", ajustes en " + cfg.FilePath);
             Core.CleanOldSelf();
             if (Capturing) { await CaptureAll(); return; }
             if (await UpdateSelf()) return;
@@ -402,6 +402,19 @@ namespace LarpLauncher
             await RefreshNvidia();
             if (nvHeap >= 1024) Info("Ajuste hecho", "El driver de NVIDIA ya tiene el ajuste (" + nvHeap + " MB).");
             else Info("El ajuste no se ha guardado", "Código " + code + ". Prueba otra vez o actualiza el driver de NVIDIA.");
+        }
+
+        async Task EnableHags()
+        {
+            int? code;
+            try { code = await Task.Run(() => Core.EnableHags()); }
+            catch (Exception e) { Info("No se ha podido activar", e.Message); return; }
+            if (code == null) { Core.Log("Programación de GPU acelerada: cancelado."); return; }
+            if (code != 0) { Info("No se ha podido activar", "Windows devolvió el código " + code + "."); return; }
+            Core.Log("Programación de GPU acelerada por hardware: activada; vale al reiniciar.");
+            hw.Hags = 2;
+            Info("Activada", "La programación de GPU acelerada por hardware queda activada. Reinicia el PC antes de jugar para que valga.");
+            if (page == "rendimiento") ShowPage(page);
         }
 
         // ---------- actualizaciones ----------

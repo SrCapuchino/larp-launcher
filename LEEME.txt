@@ -1,8 +1,8 @@
-LARP LAUNCHER  (lanzador no oficial para LarpCity)
-==================================================
+RAMPA  (lanzador no oficial para LarpCity)
+===========================================
 
 No hay que instalar nada. Este programa es portable: ponlo en la carpeta
-que quieras (por ejemplo D:\Juegos\Larp Launcher) y ábrelo.
+que quieras (por ejemplo D:\Juegos\Rampa) y ábrelo.
 
 LA PRIMERA VEZ
 --------------
@@ -41,8 +41,9 @@ GRÁFICOS Y RENDIMIENTO
 - «Rendimiento»: lo que sé de tu PC y el perfil que te recomiendo.
   Después de jugar te dice a cuántos fps fue, cuánta memoria de vídeo
   usó y qué cambiaría, con un botón para aplicarlo.
-- Gráfica de 6 GB o menos: perfil Mínimo. Si el juego se cierra o da
-  tirones, baja el «Presupuesto de texturas».
+- Gráfica de 6 GB o menos: perfil Mínimo (texturas dos niveles menos
+  y el presupuesto de texturas del juego). No bajes el presupuesto:
+  con poco, el juego se queda esperando texturas y da tirones.
 
 MODS
 ----

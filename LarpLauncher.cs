@@ -1,4 +1,4 @@
-// Larp Launcher: instala, actualiza y arranca LarpCity (github.com/larpcity/larp) con pocos clics.
+// Rampa (antes Larp Launcher): instala, actualiza y arranca LarpCity (github.com/larpcity/larp) con pocos clics.
 // Lanzador NO oficial. No contiene ni descarga archivos del juego: cada uno pone su propia copia.
 //
 // Un solo .exe portable (WinForms, .NET Framework 4.x, que ya trae Windows 10/11). Se compila con
@@ -38,11 +38,11 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
-[assembly: System.Reflection.AssemblyTitle("Larp Launcher")]
+[assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para LarpCity")]
-[assembly: System.Reflection.AssemblyProduct("Larp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyProduct("Rampa")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
 
 namespace LarpLauncher
 {
@@ -129,7 +129,7 @@ namespace LarpLauncher
         public void Save()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("; Ajustes de Larp Launcher. Se pueden cambiar desde el propio launcher.");
+            sb.AppendLine("; Ajustes de Rampa. Se pueden cambiar desde el propio launcher.");
             sb.AppendLine("carpeta_instalacion = " + InstallDir);
             sb.AppendLine("carpeta_juego = " + GameDir);
             sb.AppendLine("canal_larp = " + Channel);
@@ -1090,6 +1090,20 @@ namespace LarpLauncher
 
         public static int NvTargetMb(Gpu g) { return g != null && g.Vram > 0 && g.Vram < 11L * 1073741824 ? 1024 : 2048; }
 
+        // Nombres (en minúsculas, sin .exe) de los programas abiertos, para avisar de los que molestan al juego.
+        public static List<string> RunningNames()
+        {
+            try { return Process.GetProcesses().Select(p => { try { return p.ProcessName.ToLowerInvariant(); } catch { return ""; } }).Where(n => n != "").Distinct().ToList(); }
+            catch { return new List<string>(); }
+        }
+
+        // Activa la programación de GPU acelerada por hardware (HwSchMode = 2). Pide administrador; vale tras reiniciar.
+        public static int? EnableHags()
+        {
+            string reg = Path.Combine(Environment.SystemDirectory, "reg.exe");
+            return RunElevated(reg, "add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\" /v HwSchMode /t REG_DWORD /d 2 /f");
+        }
+
         // Ejecuta con permiso de administrador (Windows enseña su ventana de UAC). Devuelve el código de salida, o null si se canceló.
         public static int? RunElevated(string file, string args)
         {
@@ -1235,6 +1249,13 @@ namespace LarpLauncher
             if (args.Length >= 3 && args[0] == "--prueba-estadisticas") return StatsTest(args[1], args[2]);
             if (args.Length >= 8 && args[0] == "--prueba-consejos") return AdviceTest(args);
             if (args.Length >= 3 && args[0] == "--prueba-canales") return ChannelTest(args[1], args[2]);
+            if (args.Length >= 2 && args[0] == "--prueba-pc")
+            {
+                var h = Hardware.Detect("");
+                File.WriteAllText(args[1], "gpu " + (h.Gpu == null ? "-" : h.Gpu.Name + " " + h.Gpu.VramGb.ToString("0.0")) + "\r\nhags " + h.Hags
+                    + "\r\nabiertos " + string.Join(" ", Core.RunningNames().Where(n => new[] { "rtss", "msiafterburner", "ds4windows", "dsx", "rewasd", "x360ce", "joytokey", "antimicrox", "discord" }.Contains(n))));
+                return 0;
+            }
             if (args.Length >= 3 && args[0] == "--prueba-arranque") return LaunchScriptTest(args[1], args[2]);
 
             bool created;

@@ -31,9 +31,9 @@ $built = (Get-Item $exe).VersionInfo.FileVersion
 if ($built -ne "$Version.0") { throw "El .exe dice $built, no $Version.0" }
 
 git add -A .
-git commit -m "Larp Launcher v$Version" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "Rampa v$Version" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 git push
-if (-not $Notas) { $Notas = "Larp Launcher v$Version" }
+if (-not $Notas) { $Notas = "Rampa v$Version" }
 $Notas += "`n`nDescarga: LarpLauncher.exe. Si ya lo tienes, se actualiza solo al abrirlo."
-gh release create "v$Version" $exe (Join-Path $PSScriptRoot '..\dist\LEEME.txt') --repo $repo --title "Larp Launcher v$Version" --notes $Notas
+gh release create "v$Version" $exe (Join-Path $PSScriptRoot '..\dist\LEEME.txt') --repo $repo --title "Rampa v$Version" --notes $Notas
 Write-Host "Publicada v$Version. Los launchers repartidos se actualizan al abrirse."

@@ -114,6 +114,8 @@ namespace LarpLauncher
         public int ScreenW, ScreenH, ScreenHz;
         public string DiskKind = "";           // "NVMe", "SSD", "HDD" o "" si no se sabe
         public long DiskFree = -1;
+        public int Hags = -1;                  // programación de GPU acelerada por hardware: 2 activada, 1 desactivada, -1 no se sabe
+        public bool SmallVram { get { return Gpu != null && Gpu.VramGb > 0 && Gpu.VramGb <= 6.5; } }
 
         public double RamGb { get { return Ram / 1073741824.0; } }
         public double CommitGb { get { return CommitLimit / 1073741824.0; } }
@@ -160,6 +162,7 @@ namespace LarpLauncher
                 if (EnumDisplaySettings(null, -1, ref dm)) { h.ScreenW = dm.dmPelsWidth; h.ScreenH = dm.dmPelsHeight; h.ScreenHz = dm.dmDisplayFrequency; }
             }
             catch { }
+            h.Hags = HagsState();
             if (!string.IsNullOrEmpty(installDir)) h.DiskFree = Core.FreeBytes(installDir);
             return h;
         }
@@ -206,6 +209,57 @@ namespace LarpLauncher
             public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual;
         }
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
+
+        // Programación de GPU acelerada por hardware, como la ve el driver (no el registro, que sin el valor HwSchMode
+        // no dice nada: Windows decide por su cuenta). D3DKMTQueryAdapterInfo con KMTQAITYPE_WDDM_2_7_CAPS en cada
+        // gráfica que la admite: bit 0 la admite, bit 1 está activada. 2 activada, 1 desactivada, -1 no se sabe.
+        static int HagsState()
+        {
+            try
+            {
+                var en = new D3DKMT_ENUMADAPTERS2();
+                if (D3DKMTEnumAdapters2(ref en) != 0 || en.NumAdapters == 0) return -1;
+                int size = Marshal.SizeOf(typeof(D3DKMT_ADAPTERINFO));
+                en.pAdapters = Marshal.AllocHGlobal(size * (int)en.NumAdapters);
+                int state = -1;
+                try
+                {
+                    if (D3DKMTEnumAdapters2(ref en) != 0) return -1;
+                    for (int i = 0; i < en.NumAdapters; i++)
+                    {
+                        var ai = (D3DKMT_ADAPTERINFO)Marshal.PtrToStructure(en.pAdapters + i * size, typeof(D3DKMT_ADAPTERINFO));
+                        IntPtr caps = Marshal.AllocHGlobal(4);
+                        try
+                        {
+                            Marshal.WriteInt32(caps, 0);
+                            var q = new D3DKMT_QUERYADAPTERINFO { hAdapter = ai.hAdapter, Type = 70, pPrivateDriverData = caps, PrivateDriverDataSize = 4 };
+                            if (D3DKMTQueryAdapterInfo(ref q) == 0)
+                            {
+                                int bits = Marshal.ReadInt32(caps);
+                                if ((bits & 1) != 0) state = Math.Max(state, (bits & 2) != 0 ? 2 : 1);
+                            }
+                        }
+                        finally
+                        {
+                            Marshal.FreeHGlobal(caps);
+                            var c = new D3DKMT_CLOSEADAPTER { hAdapter = ai.hAdapter };
+                            D3DKMTCloseAdapter(ref c);
+                        }
+                    }
+                }
+                finally { Marshal.FreeHGlobal(en.pAdapters); }
+                return state;
+            }
+            catch { return -1; }
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct D3DKMT_ENUMADAPTERS2 { public uint NumAdapters; public IntPtr pAdapters; }
+        [StructLayout(LayoutKind.Sequential)] struct D3DKMT_ADAPTERINFO { public uint hAdapter; public uint LuidLow; public int LuidHigh; public uint NumOfSources; public int bPrecisePresentRegionsPreferred; }
+        [StructLayout(LayoutKind.Sequential)] struct D3DKMT_QUERYADAPTERINFO { public uint hAdapter; public int Type; public IntPtr pPrivateDriverData; public uint PrivateDriverDataSize; }
+        [StructLayout(LayoutKind.Sequential)] struct D3DKMT_CLOSEADAPTER { public uint hAdapter; }
+        [DllImport("gdi32.dll")] static extern int D3DKMTEnumAdapters2(ref D3DKMT_ENUMADAPTERS2 e);
+        [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref D3DKMT_QUERYADAPTERINFO q);
+        [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref D3DKMT_CLOSEADAPTER c);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct DEVMODE

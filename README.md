@@ -1,4 +1,4 @@
-# Larp Launcher
+# Rampa
 
 Lanzador **no oficial** para [LarpCity](https://github.com/larpcity/larp): lo instala, lo mantiene al día y lo abre con un clic. Está pensado para gente que no se lleva bien con los ordenadores.
 
@@ -8,7 +8,7 @@ Lanzador **no oficial** para [LarpCity](https://github.com/larpcity/larp): lo in
 
 👉 **[LarpLauncher.exe](https://github.com/SrCapuchino/larp-launcher/releases/latest/download/LarpLauncher.exe)** (Windows 10/11, portable, no hay que instalar nada)
 
-1. Pon `LarpLauncher.exe` en una carpeta propia, por ejemplo `D:\Juegos\Larp Launcher`, y ábrelo.
+1. Pon `LarpLauncher.exe` en una carpeta propia, por ejemplo `D:\Juegos\Rampa`, y ábrelo.
    Si Windows dice «Windows protegió su PC», pulsa **Más información → Ejecutar de todas formas**.
 2. Elige dónde instalar y dónde está tu juego.
 3. Pulsa **Instalar** y después **Jugar**.

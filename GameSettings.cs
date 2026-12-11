@@ -106,7 +106,7 @@ namespace LarpLauncher
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
             if (!File.Exists(Path) && lines.All(l => !l.TrimStart().StartsWith(";")))
-                lines.InsertRange(0, new[] { "; Ajustes de LarpCity para este juego. El menú del juego (F10) y Larp Launcher los cambian aquí.", "" });
+                lines.InsertRange(0, new[] { "; Ajustes de LarpCity para este juego. El menú del juego (F10) y Rampa los cambian aquí.", "" });
             File.WriteAllText(Path, string.Join("\r\n", lines) + "\r\n", new UTF8Encoding(false));
         }
     }
@@ -320,8 +320,10 @@ namespace LarpLauncher
 
         public static readonly List<Profile> All = new List<Profile>
         {
-            new Profile { Id = "minimo", Name = "Mínimo", Blurb = "Para gráficas de 6 GB o justas: 1080p, 30 fps, texturas un nivel menos.",
-                Values = h => Make(h, "s", 1080, "30", "performance", "0.4", false, "2000", "1 level down", "128") },
+            // 6 GB: las texturas se bajan dos niveles en origen y el juego conserva su presupuesto. Recortar el presupuesto
+            // (como se hacía hasta la v1.5) deja al juego pidiendo texturas que no caben: tirones y texturas borrosas o negras.
+            new Profile { Id = "minimo", Name = "Mínimo", Blurb = "Para gráficas de 6 GB o justas: 1080p, 30 fps, texturas dos niveles menos.",
+                Values = h => Make(h, "s", 1080, "30", "performance", "0.4", false, "default", "2 levels down", "128") },
             new Profile { Id = "bajo", Name = "Bajo", Blurb = "Para gráficas de 8 GB: 1080p, 40 fps y menos memoria de texturas.",
                 Values = h => Make(h, "s", 1080, "40", "performance", "0.4", false, "2500", "default", "default") },
             new Profile { Id = "equilibrado", Name = "Equilibrado", Blurb = "Hasta 1440p a 60 fps, con generación de fotogramas si tu gráfica la tiene.",

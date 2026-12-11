@@ -88,7 +88,7 @@ namespace LarpLauncher
             if (g == null) { v.ProfileId = "bajo"; v.Headline = "No he podido ver tu gráfica"; v.Reasons.Add("Uso un perfil prudente hasta que juegues una partida y pueda medirla."); return v; }
             if (!h.Class.Supported) v.Warnings.Add("Tu " + g.Name + " no sirve para LarpCity: " + h.Class.Why + ". El juego no arrancará o fallará al entrar en el mundo.");
 
-            if (vram > 0 && vram <= 6.5) { v.ProfileId = "minimo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo hay que ahorrar memoria: Series S, 1080p y texturas un nivel menos."); }
+            if (vram > 0 && vram <= 6.5) { v.ProfileId = "minimo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo hay que ahorrar memoria: Series S, 1080p y texturas dos niveles menos."); }
             else if (vram > 0 && vram <= 8.5) { v.ProfileId = "bajo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo, Series S a 1080p y algo menos de presupuesto de texturas evitan cierres."); }
             else if (vram > 0 && vram <= 12.5) { v.ProfileId = score >= 1.3 || score == 0 ? "equilibrado" : "bajo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo va bien como Series S; Series X pide 16 GB."); }
             else
@@ -300,6 +300,23 @@ namespace LarpLauncher
             // Presupuesto de texturas tan bajo que el juego se pasa el rato pidiendo texturas que no caben:
             // tirones y texturas borrosas. Pasa por debajo de 2000 MB en Series S.
             bool starved = s.StreamBudgetMb > 0 && s.StreamBudgetMb < MemFloorMb && s.StreamRefusalsMax >= 1000000;
+
+            // 6 GB o menos: lo que mejor va es bajar las texturas dos niveles y dejar al juego su presupuesto,
+            // en vez de recortárselo. Si no está así, este consejo sustituye a los de memoria de abajo.
+            bool smallFix = h.SmallVram && (get("texture_detail") != "2 levels down" || (mem != "default" && mem != "auto"));
+            if (smallFix)
+            {
+                bool hurt = starved || vramRatio >= 0.93 || s.SharedPeak > 2500;
+                var a = new Advice { Bad = hurt, Title = "Texturas para una gráfica de " + Gb(h.Gpu.VramGb),
+                    Detail = (starved ? string.Format("Con {0} MB de presupuesto el juego pidió texturas que no cabían {1:0} millones de veces en un minuto. ", s.StreamBudgetMb, s.StreamRefusalsMax / 1e6)
+                              : hurt ? "La memoria de vídeo llegó a " + Mb(s.VramPeak) + " de " + Mb(s.VramBudget) + ". " : "")
+                        + "Con " + Gb(h.Gpu.VramGb) + " va mejor bajar las texturas dos niveles, que gastan mucha menos memoria, y dejar al juego su presupuesto: no se queda esperando texturas que no caben, que es lo que da tirones y texturas borrosas o negras." };
+                if (get("texture_detail") != "2 levels down") a.Changes.Add(new Change("texture_detail", "2 levels down"));
+                if (mem != "default" && mem != "auto") a.Changes.Add(new Change("memoria", "default"));
+                if (console == "x") a.Changes.Add(new Change("consola", "s"));
+                list.Add(a);
+                starved = false;
+            }
             if (starved)
             {
                 var a = new Advice { Bad = true, Title = "Las texturas no caben en su presupuesto",
@@ -312,7 +329,7 @@ namespace LarpLauncher
             }
 
             // Memoria de vídeo llena.
-            if (!starved && (vramRatio >= 0.93 || s.SharedPeak > 2500))
+            if (!starved && !smallFix && (vramRatio >= 0.93 || s.SharedPeak > 2500))
             {
                 var a = new Advice { Bad = true, Title = "La memoria de vídeo va llena",
                     Detail = "Llegó a " + Mb(s.VramPeak) + " de " + Mb(s.VramBudget) + (s.SharedPeak > 2500 ? ", y " + Mb(s.SharedPeak) + " se desbordaron a la RAM" : "") + ". Eso da tirones y cierres." };
@@ -404,7 +421,33 @@ namespace LarpLauncher
         {
             if (h == null || h.Gpu == null || h.Gpu.Vram <= 0) return "default";
             double gb = h.Gpu.VramGb;
-            return gb <= 6.5 ? "2000" : gb <= 8.5 ? "2500" : "default";
+            // 6 GB: el presupuesto del juego, con las texturas dos niveles menos (perfil Mínimo); recortarlo las deja sin sitio.
+            return gb <= 6.5 ? "default" : gb <= 8.5 ? "2500" : "default";
+        }
+
+        // Lo que conviene revisar del PC aunque no haya partida que medir (de la «PC Setup» de VODKA, que lo comprueba al empezar).
+        public static List<Advice> PcChecks(Hardware h, SettingsStore st, IList<string> running)
+        {
+            var list = new List<Advice>();
+            Func<string, string> get = k => st.Get(Catalog.Find(k));
+            string fg = get("frame_generation"), gen = get("frame_generator");
+            bool dlssFg = h.Class.DlssFrameGen && fg != "default" && fg != "off" && (gen == "dlss" || gen == "default");
+            // La generación de fotogramas de DLSS no arranca sin la programación de GPU acelerada por hardware.
+            if (dlssFg && h.Hags == 1)
+                list.Add(new Advice { Bad = true, Action = "hags", ActionLabel = "Activarla",
+                    Title = "Activa la programación de GPU acelerada por hardware",
+                    Detail = "La generación de fotogramas de DLSS la necesita. Windows te pedirá permiso de administrador y hay que reiniciar el PC." });
+            var overlays = running.Where(n => n == "rtss" || n == "msiafterburner").Select(n => n == "rtss" ? "RivaTuner" : "MSI Afterburner").Distinct().ToList();
+            if (overlays.Count > 0)
+                list.Add(new Advice { Title = string.Join(" y ", overlays) + (overlays.Count > 1 ? " están abiertos" : " está abierto"),
+                    Detail = "Su contador encima del juego puede costar fps y tumbar la generación de fotogramas. Ciérralo mientras juegas; el panel del propio juego (F9) ya enseña los fps." });
+            var remap = new Dictionary<string, string> { { "ds4windows", "DS4Windows" }, { "dsx", "DSX" }, { "rewasd", "reWASD" }, { "rewasdengine", "reWASD" },
+                { "x360ce", "x360ce" }, { "joytokey", "JoyToKey" }, { "antimicrox", "AntiMicroX" } };
+            var mappers = running.Where(remap.ContainsKey).Select(n => remap[n]).Distinct().ToList();
+            if (mappers.Count > 0)
+                list.Add(new Advice { Title = string.Join(" y ", mappers) + (mappers.Count > 1 ? " están abiertos" : " está abierto"),
+                    Detail = "Los programas que cambian los botones del mando pueden cruzar gatillos y botones o mandar cada pulsación dos veces. El juego ya lee mandos de Xbox y PlayStation: ciérralo mientras juegas." });
+            return list;
         }
 
         public static string Mb(int mb) { return (mb / 1024.0).ToString("0.0", SaveSet.Es) + " GB"; }

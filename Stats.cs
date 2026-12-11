@@ -190,7 +190,7 @@ namespace LarpLauncher
                     l.Add(open);
                     open = null;
                 }
-                else if (s.StartsWith("Larp Launcher v")) open = null;   // el launcher se reinició con el juego abierto: no se sabe cuándo acabó
+                else if (s.StartsWith("Larp Launcher v") || s.StartsWith("Rampa v")) open = null;   // el launcher se reinició con el juego abierto: no se sabe cuándo acabó
             }
             return l;
         }

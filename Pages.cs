@@ -641,14 +641,14 @@ namespace LarpLauncher
             }
             body.Children.Add(Gui.Gap(Gui.Card(lp, "Última partida"), 0, 16, 0, 0));
 
-            // Consejos.
-            if (s != null)
+            // Consejos: los de la última partida y los del PC, que no necesitan partida.
             {
                 int target; int.TryParse(cfg.FrameRate, out target); if (target <= 0) target = 60;
-                var advice = Analysis.Advise(s, hw, st, target, cfg.LastExit);
+                var advice = s != null ? Analysis.Advise(s, hw, st, target, cfg.LastExit) : new List<Advice>();
                 if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvHeap == 0)
                     advice.Insert(0, new Advice { Bad = true, Action = "nvidia", ActionLabel = "Hacer el ajuste", Title = "Falta el ajuste de NVIDIA",
                         Detail = "Sin él el driver deja muy poca memoria a los efectos del juego y se cierra con el error 0x887A0005." });
+                advice.AddRange(Analysis.PcChecks(hw, st, Core.RunningNames()));
                 if (advice.Count > 0)
                 {
                     body.Children.Add(Gui.Gap(Gui.T("Qué cambiaría", "H2"), 2, 26, 0, 12));
@@ -711,6 +711,7 @@ namespace LarpLauncher
                 {
                     if (a.Action == "pagefile") { OpenPagefile(); return; }
                     if (a.Action == "nvidia") { await FixNvidia(true); ShowPage("rendimiento"); return; }
+                    if (a.Action == "hags") { await EnableHags(); return; }
                     var st = new SettingsStore(cfg);
                     foreach (var c in a.Changes) st.Set(Catalog.Find(c.Key), c.Value);
                     var cur = Profiles.Current(st, hw); cfg.Profile = cur != null ? cur.Id : "";
@@ -822,7 +823,7 @@ namespace LarpLauncher
             ((FrameworkElement)h.Children[h.Children.Count - 1]).HorizontalAlignment = HorizontalAlignment.Left;
             body.Children.Add(Gui.Gap(Gui.Card(h, "Ayuda"), 0, 16, 0, 0));
 
-            body.Children.Add(Gui.Gap(Colored("Larp Launcher " + Core.OwnVersion + ". No es de los autores de LarpCity: solo lo instala y lo arranca.", "Dim", "Small", 12), 4, 16, 0, 4));
+            body.Children.Add(Gui.Gap(Colored("Rampa " + Core.OwnVersion + ". No es de los autores de LarpCity: solo lo instala y lo arranca.", "Dim", "Small", 12), 4, 16, 0, 4));
             return Page("Ajustes", null, body);
         }
 
