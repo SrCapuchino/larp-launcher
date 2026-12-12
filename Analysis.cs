@@ -128,6 +128,10 @@ namespace LarpLauncher
         static readonly Regex RxFps = new Regex(@"^(\S+)\s+INFO larp_gpu::host: ([\d.]+) fps, ([\d.]+) ms/frame .*?(\d+) draws/frame;.*?\((\d+) being made\).*?the card about (\d+)% busy", RegexOptions.Compiled);
         // LarpCity: «the card's own in use 752 MB of a budget of 11175 MB, the PC's shared with the card in use 183 MB»;
         // VODKA añade «memory» («the card's own memory in use …»).
+        // VODKA no dice el % de la gráfica: dice cuánto tarda la gráfica por fotograma («86.6 ms on the GPU»), y de ahí sale.
+        static readonly Regex RxFpsVodka = new Regex(@"^(\S+)\s+INFO larp_gpu::host: ([\d.]+) fps, ([\d.]+) ms/frame \(.*?([\d.]+) ms on the GPU;.*?(\d+) draws/frame;.*?\((\d+) being made\)", RegexOptions.Compiled);
+        // Y la memoria de vídeo, en su resumen de cada rato: «card memory summary … card_mb=11910 budget_mb=10667».
+        static readonly Regex RxMemVodka = new Regex(@"card memory summary .*?\bcard_mb=(\d+) budget_mb=(\d+)", RegexOptions.Compiled);
         static readonly Regex RxMem = new Regex(@"card's own (?:memory )?in use (\d+)\s*MB of a budget of (\d+)\s*MB, the PC's shared with the card in use (\d+)\s*MB", RegexOptions.Compiled);
         static readonly Regex RxTime = new Regex(@"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z)", RegexOptions.Compiled);
         static readonly Regex RxAnsi = new Regex(@"\x1b\[[0-9;]*m", RegexOptions.Compiled);
@@ -218,6 +222,25 @@ namespace LarpLauncher
                     s.LastBeingMade = last.BeingMade;
                     return;
                 }
+                if ((f = RxFpsVodka.Match(l)).Success)
+                {
+                    double ms = D(f.Groups[3].Value), gpu = D(f.Groups[4].Value);
+                    last = new Sample
+                    {
+                        Seconds = (t - first).TotalSeconds,
+                        Fps = D(f.Groups[2].Value), Ms = ms,
+                        Draws = int.Parse(f.Groups[5].Value), BeingMade = int.Parse(f.Groups[6].Value),
+                        Busy = ms > 0 ? (int)Math.Round(Math.Min(100, 100 * gpu / ms)) : 0,
+                    };
+                    s.Samples.Add(last);
+                    s.LastBeingMade = last.BeingMade;
+                    return;
+                }
+                if (last != null && (f = RxMemVodka.Match(l)).Success)
+                {
+                    last.VramUsed = int.Parse(f.Groups[1].Value); last.VramBudget = int.Parse(f.Groups[2].Value);
+                    return;
+                }
                 if (last != null && (f = RxMem.Match(l)).Success)
                 {
                     last.VramUsed = int.Parse(f.Groups[1].Value); last.VramBudget = int.Parse(f.Groups[2].Value); last.SharedUsed = int.Parse(f.Groups[3].Value);
@@ -269,7 +292,19 @@ namespace LarpLauncher
         }
 
         // ---------- consejos ----------
-        static readonly string[] ModeSteps = { "native", "quality", "balanced", "performance", "ultra performance" };
+        static readonly string[] ModeSteps = { "native", "ultra quality", "quality", "balanced", "performance", "ultra performance" };
+
+        // La resolución de VODKA con la misma forma que res y el siguiente alto por debajo (down) o por encima (hasta maxH).
+        static string StepRes(string res, bool down, int maxH)
+        {
+            var m = Regex.Match(res, @"^(\d+)x(\d+)$");
+            if (!m.Success) return null;
+            int w = int.Parse(m.Groups[1].Value), h = int.Parse(m.Groups[2].Value);
+            var same = Catalog.Resolutions.Select(r => r.Split('x').Select(int.Parse).ToArray())
+                .Where(z => Math.Abs((double)z[0] / z[1] - (double)w / h) < 0.03).OrderBy(z => z[1]).ToList();
+            var pick = down ? same.LastOrDefault(z => z[1] < h) : same.FirstOrDefault(z => z[1] > h && z[1] <= maxH);
+            return pick != null ? pick[0] + "x" + pick[1] : null;
+        }
 
         public static List<Advice> Advise(Session s, Hardware h, SettingsStore st, int target, int lastExit)
         {
@@ -277,7 +312,8 @@ namespace LarpLauncher
             Func<string, string> get = k => st.Get(Catalog.Find(k));
             string console = get("consola");
             string mode = get("upscaler_mode"); if (mode == "default") mode = "performance";
-            string res = get("resolution"); if (res == "default") res = "1920x1080";
+            string res = get("resolution"); if (res == "default") res = Catalog.GameResolution;
+            bool rr = get("ray_reconstruction") == "on";
             string fg = get("frame_generation");
             string mem = get("memoria");
             int resH = 1080; { var m = Regex.Match(res, @"x(\d+)"); if (m.Success) resH = int.Parse(m.Groups[1].Value); }
@@ -343,6 +379,10 @@ namespace LarpLauncher
             {
                 var a = new Advice { Bad = true, Title = "La memoria de vídeo va llena",
                     Detail = "Llegó a " + Mb(s.VramPeak) + " de " + Mb(s.VramBudget) + (s.SharedPeak > 2500 ? ", y " + Mb(s.SharedPeak) + " se desbordaron a la RAM" : "") + ". Eso da tirones y cierres." };
+                // Una salida de más de 1440p (4K, que es la del juego) llena la memoria con sus imágenes: lo primero, bajarla.
+                string lowerOut = resH > 1440 ? StepRes(res, true, 0) : null;
+                if (lowerOut != null) a.Changes.Add(new Change("resolution", lowerOut));
+                if (rr) a.Changes.Add(new Change("ray_reconstruction", "default"));
                 string lower = NextLower(mem, h);
                 if (lower != null) a.Changes.Add(new Change("memoria", lower));
                 else if (get("texture_detail") == "default") a.Changes.Add(new Change("texture_detail", "1 level down"));
@@ -363,10 +403,13 @@ namespace LarpLauncher
                 var a = new Advice { Bad = true, Title = "La gráfica va al límite",
                     Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %. Para llegar a {2} hay que pedirle menos.", avg, busy, target) };
                 int i = Array.IndexOf(ModeSteps, mode);
-                if (console == "x") a.Changes.Add(new Change("consola", "s"));
+                string lowerRes = resH > 1080 ? StepRes(res, true, 0) : null;
+                if (rr) a.Changes.Add(new Change("ray_reconstruction", "default"));
+                if (resH > 1440 && lowerRes != null) a.Changes.Add(new Change("resolution", lowerRes));   // 4K pide demasiado a casi cualquier gráfica
+                else if (console == "x") a.Changes.Add(new Change("consola", "s"));
                 else if (i >= 0 && i < ModeSteps.Length - 2) a.Changes.Add(new Change("upscaler_mode", ModeSteps[i + 1]));
-                else if (resH > 1080) a.Changes.Add(new Change("resolution", "1920x1080"));
-                else if (target > 30) a.Changes.Add(new Change("fps", target > 40 ? "40" : "30"));
+                else if (lowerRes != null) a.Changes.Add(new Change("resolution", lowerRes));
+                else if (target > 30) a.Changes.Add(new Change("frame_rate", target > 40 ? "40" : "30"));
                 if (h.Class.DlssFrameGen && !fgOn && fgUseful)
                 {
                     a.Changes.Add(new Change("frame_generation", "2x"));
@@ -383,13 +426,16 @@ namespace LarpLauncher
                     list.Add(a);
                 }
             }
-            else if (slow && busy < 75)
+            else if (slow && busy < 75 && vramRatio < 0.93)
             {
+                // (Con la memoria de vídeo llena, la gráfica espera a que le pasen datos: no es el procesador.)
                 // La gráfica espera: el límite es el procesador o la carga de datos.
                 var a = new Advice { Bad = true, Title = "El procesador no llega",
                     Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %: la gráfica espera. Bajar gráficos no ayuda; un límite de fps más bajo da una imagen más estable.", avg, busy) };
-                if (target > 40) a.Changes.Add(new Change("fps", "40"));
-                else if (target > 30) a.Changes.Add(new Change("fps", "30"));
+                if (target > 40) a.Changes.Add(new Change("frame_rate", "40"));
+                else if (target > 30) a.Changes.Add(new Change("frame_rate", "30"));
+                if (get("traffic_density") == "default") a.Changes.Add(new Change("traffic_density", "75%"));
+                if (get("crowd_density") == "default") a.Changes.Add(new Change("crowd_density", "75%"));
                 if (!fgOn && fgUseful && (h.Class.DlssFrameGen || h.Gpu != null))
                 {
                     a.Changes.Add(new Change("frame_generation", "2x"));
@@ -404,7 +450,8 @@ namespace LarpLauncher
                     Detail = string.Format("Media de {0:0} fps con la gráfica al {1:0} %. Puedes ganar nitidez sin perder fluidez.", avg, busy) };
                 int i = Array.IndexOf(ModeSteps, mode);
                 if (i > 1) a.Changes.Add(new Change("upscaler_mode", ModeSteps[i - 1]));
-                else if (h.ScreenH > resH && resH < 1440) a.Changes.Add(new Change("resolution", "2560x1440"));
+                else if (h.ScreenH > resH && resH < 1440 && StepRes(res, false, Math.Min(h.ScreenH, 1440)) != null)
+                    a.Changes.Add(new Change("resolution", StepRes(res, false, Math.Min(h.ScreenH, 1440))));
                 if (a.Changes.Count > 0) list.Add(a);
             }
             else if (!slow)

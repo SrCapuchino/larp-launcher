@@ -237,7 +237,7 @@ namespace LarpLauncher
                 int k = (int)Math.Ceiling(vals.Count / 180.0);
                 vals = Enumerable.Range(0, (vals.Count + k - 1) / k).Select(i => vals.Skip(i * k).Take(k).Average()).ToList();
             }
-            double target; double.TryParse(cfg.FrameRate, out target);
+            double target = Catalog.TargetFps(cfg);
             return new FpsChart { Values = vals, Target = target > 0 ? target : 60, Height = height };
         }
 
@@ -640,7 +640,7 @@ namespace LarpLauncher
 
             // Consejos: los de la última partida y los del PC, que no necesitan partida.
             {
-                int target; int.TryParse(cfg.FrameRate, out target); if (target <= 0) target = 60;
+                int target = Catalog.TargetFps(cfg);
                 var advice = s != null ? Analysis.Advise(s, hw, st, target, cfg.LastExit) : new List<Advice>();
                 if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvState == 0)
                     advice.Insert(0, new Advice { Bad = true, Action = "nvidia", ActionLabel = "Hacer el ajuste", Title = "Falta el ajuste de NVIDIA",

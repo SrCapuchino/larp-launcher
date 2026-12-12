@@ -253,6 +253,8 @@ namespace LarpLauncher
                 var problems = Core.MigrateFromLarp(inst);
                 if (problems.Count > 0) Info("No he podido pasarlo todo a la carpeta nueva", string.Join("\n\n", problems) + "\n\nNo he borrado nada. Lo intento otra vez la próxima vez que abras Rampa.");
             }
+            // Resolución, fps, ventana y HDR donde VODKA los lee (y F10 los puede cambiar).
+            if (inst != "") SettingsMigration.Run(cfg);
             if (inst != "" && cfg.GameDir != "" && !Core.IsInstalled(inst) && Directory.Exists(Core.OldDir(inst)))
             {
                 ShowPage("setup");
@@ -675,11 +677,12 @@ namespace LarpLauncher
                     + "Mientras tanto el teclado y el mando no responden: es normal. Si lo cierras a medias no se pierde lo ya preparado.\n\nCuando termine, pulsa Intro (o A en el mando) en la pantalla gris.");
 
             bool seriesS = cfg.Console != "x";
-            var extras = new Dictionary<string, string>(cfg.Env);
             Core.Log("Arrancando como Xbox Series " + (seriesS ? "S" : "X"));
             DateTime started = DateTime.Now;
-            string game = cfg.GameDir, fps = cfg.FrameRate, mem = cfg.Memory == "auto" ? Analysis.AutoMemory(hw) : cfg.Memory;
-            try { launch = await Task.Run(() => Core.StartGame(inst, game, seriesS, cfg.Intro, fps, mem, extras)); }
+            SettingsMigration.Run(cfg);
+            var extras = new Dictionary<string, string>(cfg.Env);
+            string game = cfg.GameDir, res = cfg.Resolution, mem = cfg.Memory == "auto" ? Analysis.AutoMemory(hw) : cfg.Memory;
+            try { launch = await Task.Run(() => Core.StartGame(inst, game, seriesS, cfg.Intro, res, mem, extras)); }
             catch (Exception ex) { Info("No se ha podido arrancar", ex.Message); return; }
 
             killedByUser = false;
@@ -809,7 +812,7 @@ namespace LarpLauncher
                     hwText.AppendLine("Rampa " + Core.OwnVersion + ", VODKA " + Core.InstalledTag(inst));
                     foreach (var g in hw.Gpus) hwText.AppendLine("Gráfica: " + g.Name + " (" + g.VramText + ", driver " + g.DriverText + ")");
                     hwText.AppendLine("Procesador: " + hw.CpuName + ", RAM " + Analysis.Gb(hw.RamGb));
-                    hwText.AppendLine("Consola: Series " + (cfg.Console == "x" ? "X" : "S") + ", " + cfg.FrameRate + " fps, memoria " + cfg.Memory);
+                    hwText.AppendLine("Consola: Series " + (cfg.Console == "x" ? "X" : "S") + ", " + Catalog.TargetFps(cfg) + " fps, resolución " + Profiles.ShortRes(cfg.Resolution) + ", memoria " + cfg.Memory);
                     using (var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
                     {
                         foreach (var f in files)

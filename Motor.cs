@@ -372,14 +372,17 @@ namespace LarpLauncher
         }
 
         // Arranca vodka.exe como lo hace el launcher de VODKA (process.rs, prepare_command): las mismas variables y
-        // argumentos, con las carpetas de Rampa. frameRate: 30 | 40 | 60. streamBudget: "default" o MB. extraEnv: las
-        // variables LARP_* de las opciones de Gráficos (ganan). Lanza excepción si no se puede.
-        public static Launch StartGame(string inst, string gameDir, bool seriesS, bool intro, string frameRate, string streamBudget, IDictionary<string, string> extraEnv)
+        // argumentos, con las carpetas de Rampa. resolution: una de Catalog.Resolutions, o "default" (la que tenga guardada
+        // el juego). streamBudget: "default" o MB. extraEnv: las variables LARP_* de las opciones de Gráficos (ganan).
+        // Los fps, la ventana y el HDR no van por variable sino en settings.ini, para que F10 los pueda cambiar.
+        // Lanza excepción si no se puede.
+        public static Launch StartGame(string inst, string gameDir, bool seriesS, bool intro, string resolution, string streamBudget, IDictionary<string, string> extraEnv)
         {
-            var psi = GameStartInfo(inst, gameDir, seriesS, intro, frameRate, streamBudget, extraEnv);
+            var psi = GameStartInfo(inst, gameDir, seriesS, intro, resolution, streamBudget, extraEnv);
             foreach (string d in new[] { CacheDir(inst), DataDir(inst), LogsDir(inst) }) Directory.CreateDirectory(d);
             Log("VODKA " + InstalledTag(inst) + " - github.com/" + Repo + "/releases");
-            Log("juego: " + gameDir + ", como Xbox Series " + (seriesS ? "S" : "X") + ", " + frameRate + " fps, stream budget " + (streamBudget ?? "default"));
+            Log("juego: " + gameDir + ", como Xbox Series " + (seriesS ? "S" : "X") + ", resolución " + (resolution == "default" ? "la del juego" : resolution)
+                + ", stream budget " + (streamBudget ?? "default"));
             var mine = (extraEnv ?? new Dictionary<string, string>()).Where(kv => kv.Key != "LARP_MFG_UNLOCKER" || kv.Value == "off").ToList();
             if (mine.Count > 0) Log("opciones avanzadas: " + string.Join(", ", mine.Select(kv => kv.Key + "=" + kv.Value)));
 
@@ -391,7 +394,7 @@ namespace LarpLauncher
         }
 
         // Cómo se arranca, sin arrancarlo (también para comprobarlo en las pruebas).
-        public static ProcessStartInfo GameStartInfo(string inst, string gameDir, bool seriesS, bool intro, string frameRate, string streamBudget, IDictionary<string, string> extraEnv)
+        public static ProcessStartInfo GameStartInfo(string inst, string gameDir, bool seriesS, bool intro, string resolution, string streamBudget, IDictionary<string, string> extraEnv)
         {
             string motor = EngineDir(inst);
             string title = Path.Combine(gameDir, GameExe);
@@ -413,7 +416,7 @@ namespace LarpLauncher
             bool haveStreamline = File.Exists(Path.Combine(streamline, "sl.interposer.dll"));
             if (haveStreamline) env["LARP_STREAMLINE_DIR"] = streamline;
             env["LARP_MNK_BINDINGS"] = BindingsFile(inst);
-            env["LARP_FRAME_RATE"] = frameRate;
+            if (Catalog.Resolutions.Contains(resolution ?? "")) env["LARP_RESOLUTION"] = resolution;
 
             // Generación de fotogramas: la de XeSS va por variable; si no, el desbloqueo de la de DLSS (MFG-Unlocker),
             // que el launcher de VODKA pone por defecto. «off» en las opciones avanzadas lo quita.

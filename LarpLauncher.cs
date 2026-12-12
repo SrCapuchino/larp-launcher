@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.1.0")]
 
 namespace LarpLauncher
 {
@@ -56,7 +56,8 @@ namespace LarpLauncher
         public string PrevTag = "";            // versión de VODKA que había antes de la última actualización (para volver)
         public string SkipTag = "";            // versión que falló y de la que se volvió: no se reinstala hasta que salga otra más nueva
         public string Console = "";            // "" = el recomendado, s, x
-        public string FrameRate = "60";        // 30 | 40 | 60
+        public string Resolution = "default";  // LARP_RESOLUTION: una de Catalog.Resolutions, o default (la del juego, 4K)
+        public string LegacyFps = "";          // «fps =» de Rampa 2.0.0: SettingsMigration lo pasa a settings.ini (frame_rate)
         public string Memory = "auto";         // auto | default | número de MB (stream_budget)
         public bool AutoUpdate = true;
         public bool Intro = false;
@@ -106,7 +107,8 @@ namespace LarpLauncher
                     case "vodka_saltar": c.SkipTag = v; break;
                     case "restos_larp_ofrecidos": c.LeftoversOffered = v == "1"; break;
                     case "consola": c.Console = (v == "s" || v == "x") ? v : ""; break;
-                    case "fps": if (v == "30" || v == "40" || v == "60") c.FrameRate = v; break;
+                    case "resolucion": if (Catalog.Resolutions.Contains(v)) c.Resolution = v; break;
+                    case "fps": c.LegacyFps = v; break;   // ahora va en settings.ini, donde F10 lo puede cambiar
                     case "memoria": if (MemoryValues.Contains(v)) c.Memory = v; break;
                     case "actualizar_solo": c.AutoUpdate = v != "0"; break;
                     case "intro": c.Intro = v == "1"; break;
@@ -137,7 +139,8 @@ namespace LarpLauncher
             sb.AppendLine("vodka_anterior = " + PrevTag);
             sb.AppendLine("vodka_saltar = " + SkipTag);
             sb.AppendLine("consola = " + Console);
-            sb.AppendLine("fps = " + FrameRate);
+            sb.AppendLine("resolucion = " + Resolution);
+            if (LegacyFps != "") sb.AppendLine("fps = " + LegacyFps);
             sb.AppendLine("memoria = " + Memory);
             sb.AppendLine("actualizar_solo = " + (AutoUpdate ? "1" : "0"));
             sb.AppendLine("intro = " + (Intro ? "1" : "0"));
@@ -742,7 +745,7 @@ namespace LarpLauncher
         {
             try
             {
-                var cfg = new Config { InstallDir = a[1], Memory = a[6], FrameRate = a[7] };
+                var cfg = new Config { InstallDir = a[1], Memory = a[6] };
                 var p = new Analysis.SessionParser(); p.FeedFile(a[2]);
                 var hw = new Hardware { Gpu = new Gpu { Name = a[4], Vendor = "nvidia", Vram = long.Parse(a[5]) * 1048576L } };
                 var sb = new StringBuilder();
@@ -787,11 +790,40 @@ namespace LarpLauncher
                 string ini = Path.Combine(dir, "viejo.ini");
                 File.WriteAllText(ini, "canal_larp = arreglos\r\nversion_anterior = v1.3.1-rc.3\r\nsaltar_version = v1.3.1-rc.4\r\nfps = 30\r\nenv.larp_perf_overlay = mini\r\nenv.larp_mfg_unlocker = 1\r\nenv.larp_display_mode = borderless\r\n");
                 var c1 = Config.LoadFrom(ini);
-                check(c1.PrevTag == "" && c1.SkipTag == "" && c1.FrameRate == "30", "ini viejo: sin versiones de LarpCity, conserva los fps");
+                check(c1.PrevTag == "" && c1.SkipTag == "" && c1.LegacyFps == "30" && c1.Resolution == "default", "ini viejo: sin versiones de LarpCity, guarda los fps para pasarlos");
                 check(!c1.Env.ContainsKey("LARP_PERF_OVERLAY") && !c1.Env.ContainsKey("LARP_MFG_UNLOCKER") && c1.Env["LARP_DISPLAY_MODE"] == "borderless", "ini viejo: variables adaptadas a VODKA");
                 c1.PrevTag = "v0.6.2"; c1.SkipTag = "v0.6.3"; c1.LeftoversOffered = true; c1.Save();
                 var c2 = Config.LoadFrom(ini);
                 check(c2.PrevTag == "v0.6.2" && c2.SkipTag == "v0.6.3" && c2.LeftoversOffered, "se guardan anterior, saltada y restos ofrecidos");
+
+                // Ajustes donde VODKA los lee: resolución al arrancar; fps, ventana y HDR en settings.ini; fuera lo de LarpCity.
+                string mi = Path.Combine(dir, "migra");
+                string sini = Path.Combine(Core.HomeDir(mi), "data", Saves.TitleId, "settings.ini");
+                Directory.CreateDirectory(Path.GetDirectoryName(sini));
+                File.WriteAllText(sini, "; mío\r\n[picture]\r\nlanguage = default\r\nresolution = 2560x1440\r\nframe_rate = default\r\nupscaler = dlss ; comentario\r\n"
+                    + "upscaler_mode = quality\r\nray_reconstruction = on\r\n[untested]\r\nobject_detail_distance = default\r\ntexture_distance_all = default\r\ngrass_lod = 0.75\r\n"
+                    + "[layer]\r\npipeline_cache_dir = default\r\nkeep_graphics_pipelines = default\r\n");
+                var c3 = new Config { InstallDir = mi, FilePath = Path.Combine(dir, "migra.ini"), LegacyFps = "40" };
+                c3.Env["LARP_DISPLAY_MODE"] = "windowed"; c3.Env["LARP_HDR"] = "1"; c3.Env["LARP_PIPELINE_WAIT_MS"] = "4"; c3.Env["LARP_DLSS_PRESET"] = "M";
+                SettingsMigration.Run(c3);
+                var c4 = Config.LoadFrom(c3.FilePath);
+                var gs = Core.ReadIni(sini);
+                string after = File.ReadAllText(sini);
+                check(c4.Resolution == "2560x1440" && c4.LegacyFps == "" && c4.Env.Count == 1 && c4.Env["LARP_DLSS_PRESET"] == "M",
+                    "migración: resolución al launcher, sin variables que fijen F10: " + string.Join(",", c4.Env.Keys));
+                check(!gs.ContainsKey("resolution") && !gs.ContainsKey("language") && !gs.ContainsKey("object_detail_distance") && !gs.ContainsKey("texture_distance_all")
+                    && !gs.ContainsKey("pipeline_cache_dir") && !after.Contains("[layer]"), "migración: fuera la resolución y lo de LarpCity de settings.ini");
+                check(gs["frame_rate"] == "40" && gs["display_mode"] == "windowed" && gs["hdr"] == "on" && gs["upscaler_mode"] == "quality" && gs["grass_lod"] == "0.75"
+                    && after.Contains("upscaler = dlss ; comentario") && after.StartsWith("; mío"), "migración: fps, ventana y HDR a settings.ini; lo demás igual");
+                check(Regex.Matches(after, "^frame_rate", RegexOptions.Multiline).Count == 1, "migración: frame_rate una sola vez");
+                SettingsMigration.Run(c4);
+                check(File.ReadAllText(sini) == after, "migración: la segunda vez no cambia nada");
+                var st = new SettingsStore(c4);
+                check(Profiles.Res(new Hardware { ScreenW = 2560, ScreenH = 1440 }, 1440) == "2560x1440" && Profiles.Res(new Hardware { ScreenW = 1920, ScreenH = 1200 }, 1440) == "1920x1200"
+                    && Profiles.Res(new Hardware { ScreenW = 3440, ScreenH = 1440 }, 1440) == "3440x1440" && Profiles.Res(new Hardware { ScreenW = 5120, ScreenH = 1440 }, 1440) == "2560x1440"
+                    && Profiles.Res(new Hardware { ScreenW = 1920, ScreenH = 1080 }, 2160) == "1920x1080", "perfiles: resolución según la pantalla");
+                sb.AppendLine("  resumen tras migrar: " + Profiles.Summary(st));
+                check(Profiles.Summary(st).StartsWith("1440p, DLSS en Calidad, Ray Reconstruction") && Profiles.Summary(st).EndsWith("40 fps"), "resumen");
 
                 // Paso desde LarpCity sobre una carpeta de mentira.
                 string inst = Path.Combine(dir, "inst");
@@ -901,14 +933,20 @@ namespace LarpLauncher
             catch (Exception e) { Core.Log("ERROR: " + e); return 1; }
         }
 
-        // Cómo se arrancaría vodka.exe (variables y argumentos), sin arrancarlo: --prueba-arranque <inst> <juego> <salida>
+        // Cómo se arrancaría vodka.exe (variables y argumentos), sin arrancarlo: --prueba-arranque <inst> <juego> <salida>.
+        // Con el LarpLauncher.ini de junto al .exe si es de esa <inst> (y le pasa SettingsMigration, como al jugar).
         static int LaunchTest(string inst, string game, string outFile)
         {
             try
             {
-                var cfg = new Config { InstallDir = inst };
-                var env = new Dictionary<string, string> { { "LARP_DISPLAY_MODE", "borderless" } };
-                var psi = Core.GameStartInfo(inst, game, true, false, "60", "2000", env);
+                var cfg = Config.Load();
+                if (!string.Equals(Path.GetFullPath(cfg.InstallDir == "" ? "." : cfg.InstallDir).TrimEnd('\\'), Path.GetFullPath(inst).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                {
+                    cfg = new Config { InstallDir = inst, FilePath = Path.Combine(Path.GetDirectoryName(outFile), "prueba-arranque.ini"), Resolution = "2560x1440" };
+                    cfg.Env["LARP_DLSS_PRESET"] = "K";
+                }
+                SettingsMigration.Run(cfg);
+                var psi = Core.GameStartInfo(inst, game, cfg.Console != "x", cfg.Intro, cfg.Resolution, "2000", cfg.Env);
                 var sb = new StringBuilder();
                 sb.AppendLine(psi.FileName + " " + psi.Arguments);
                 sb.AppendLine("en " + psi.WorkingDirectory);

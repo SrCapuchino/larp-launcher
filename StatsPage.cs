@@ -70,7 +70,7 @@ namespace LarpLauncher
         void RecordPlay(DateTime started, int code, string setId)
         {
             var set = Saves.Find(cfg.InstallDir, setId);
-            double target; double.TryParse(cfg.FrameRate, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out target);
+            double target = Catalog.TargetFps(cfg);
             var r = new PlayRecord { Start = started, End = DateTime.Now, Exit = code, Killed = killedByUser, SetId = setId ?? "", SetName = set != null ? set.Name : "", Target = target };
             var s = lastSession;
             if (s != null && s.Start != DateTime.MinValue && s.Start >= started.ToUniversalTime().AddMinutes(-2))
