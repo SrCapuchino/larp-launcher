@@ -169,7 +169,7 @@ namespace LarpLauncher
             // Tarjetas.
             var status = new StackPanel();
             string tag = Core.InstalledTag(cfg.InstallDir);
-            string name = "LarpCity " + (tag == "" ? "(versión desconocida)" : tag);
+            string name = "VODKA " + (tag == "" ? "(a medio instalar)" : tag);
             if (latestKnown == null) status.Children.Add(StatusLine(name, "Mist"));
             else if (latestKnown.Tag == tag) status.Children.Add(StatusLine(name + ", la más reciente", "Mint"));
             else
@@ -182,8 +182,8 @@ namespace LarpLauncher
             string g = hw.Gpu == null ? "Gráfica desconocida" : hw.Gpu.Name + ", " + hw.Gpu.VramText;
             if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia")
             {
-                if (nvHeap >= 1024) status.Children.Add(StatusLine(g + ", ajuste de NVIDIA hecho", "Mint"));
-                else if (nvHeap == 0) status.Children.Add(StatusLine(g + ". Falta el ajuste de NVIDIA", "Sodium", Busy(Gui.Btn("Hacer el ajuste", "BtnAccent", async () => await FixNvidia(true)))));
+                if (nvState == 1) status.Children.Add(StatusLine(g + ", ajuste de NVIDIA hecho", "Mint"));
+                else if (nvState == 0) status.Children.Add(StatusLine(g + ". Falta el ajuste de NVIDIA", "Sodium", Busy(Gui.Btn("Hacer el ajuste", "BtnAccent", async () => await FixNvidia(true)))));
                 else status.Children.Add(StatusLine(g, "Mist"));
             }
             else status.Children.Add(StatusLine(g, hw.Class.Supported ? "Mint" : "Coral"));
@@ -477,7 +477,6 @@ namespace LarpLauncher
                 var p = Profiles.Find(v);
                 var s2 = new SettingsStore(cfg);
                 Profiles.Apply(p, s2, hw, cfg);
-                ApplyOptions();
                 ShowPage("graficos");
             };
             var recLine = Gui.H(Gui.T("Perfil", "H3"), Badge("Para tu PC: " + rec.Name, "Sodium", "SodiumWash"));
@@ -490,7 +489,7 @@ namespace LarpLauncher
                 if (defs.Count == 0) continue;
                 var gp = new StackPanel();
                 if (group == Catalog.Quality)
-                    gp.Children.Add(Gui.Gap(Colored("LarpCity todavía no ha comprobado qué hace cada uno de estos. Puede que alguno no se note o dé fallos visuales; «Del juego» es lo seguro.", "Mist", "Small", 12.5), 0, 0, 0, 6));
+                    gp.Children.Add(Gui.Gap(Colored("VODKA todavía no ha comprobado qué hace cada uno de estos. Puede que alguno no se note o dé fallos visuales; «Del juego» es lo seguro.", "Mist", "Small", 12.5), 0, 0, 0, 6));
                 for (int i = 0; i < defs.Count; i++)
                 {
                     if (i > 0 || group == Catalog.Quality) gp.Children.Add(new Border { Height = 1, Background = Gui.B("Line"), Margin = new Thickness(0, 12, 0, 12), Opacity = 0.7 });
@@ -529,7 +528,6 @@ namespace LarpLauncher
                 s2.Set(d, v);
                 var c = Profiles.Current(s2, hw); cfg.Profile = c != null ? c.Id : "";
                 s2.Save();
-                if (d.Store == Store.Config) ApplyOptions();
                 Core.Log("Ajuste: " + d.Label + " = " + d.LabelOf(v));
                 changed();
             };
@@ -582,7 +580,7 @@ namespace LarpLauncher
             if (hw.ScreenW > 0) fact("Pantalla", hw.ScreenW + "×" + hw.ScreenH + (hw.ScreenHz > 0 ? " a " + hw.ScreenHz + " Hz" : ""));
             string disk = hw.DiskKind == "" ? "" : hw.DiskKind;
             if (hw.DiskFree >= 0) disk += (disk == "" ? "" : ", ") + Analysis.Gb(hw.DiskFree / 1073741824.0) + " libres";
-            fact("Disco de LarpCity", disk);
+            fact("Disco de Rampa", disk);
             fact("Windows", hw.WindowsName + (hw.WindowsBuild > 0 ? " (compilación " + hw.WindowsBuild + ")" : ""));
 
             // Recomendación.
@@ -598,7 +596,6 @@ namespace LarpLauncher
                 var apply = Busy(Gui.Btn("Usar el perfil " + rp.Name, "BtnAccent", () =>
                 {
                     Profiles.Apply(rp, new SettingsStore(cfg), hw, cfg);
-                    ApplyOptions();
                     ShowPage("rendimiento");
                 }));
                 apply.HorizontalAlignment = HorizontalAlignment.Left;
@@ -645,9 +642,9 @@ namespace LarpLauncher
             {
                 int target; int.TryParse(cfg.FrameRate, out target); if (target <= 0) target = 60;
                 var advice = s != null ? Analysis.Advise(s, hw, st, target, cfg.LastExit) : new List<Advice>();
-                if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvHeap == 0)
+                if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvState == 0)
                     advice.Insert(0, new Advice { Bad = true, Action = "nvidia", ActionLabel = "Hacer el ajuste", Title = "Falta el ajuste de NVIDIA",
-                        Detail = "Sin él el driver deja muy poca memoria a los efectos del juego y se cierra con el error 0x887A0005." });
+                        Detail = "Sin él, el driver deja muy poca memoria a los efectos del juego y se cierra con el error 0x887A0005. Lo hace el propio VODKA, una vez." });
                 advice.AddRange(Analysis.PcChecks(hw, st, Core.RunningNames()));
                 if (advice.Count > 0)
                 {
@@ -716,7 +713,6 @@ namespace LarpLauncher
                     foreach (var c in a.Changes) st.Set(Catalog.Find(c.Key), c.Value);
                     var cur = Profiles.Current(st, hw); cfg.Profile = cur != null ? cur.Id : "";
                     st.Save();
-                    ApplyOptions();
                     appliedAdvice.Add(a.Title);
                     Core.Log("Consejo aplicado: " + a.Title + " (" + string.Join(", ", a.Changes.Select(c => c.Key + "=" + c.Value)) + ")");
                     ShowPage("rendimiento");
@@ -746,7 +742,7 @@ namespace LarpLauncher
 
             // Carpetas.
             var f = new StackPanel();
-            f.Children.Add(Row(Gui.V(Gui.T("LarpCity", "H3", 14.5), Gui.Gap(Gui.T(cfg.InstallDir, "Small", 12.5), 0, 3, 0, 0)), Gui.Btn("Abrir", "BtnGhost", () => OpenFolder(Core.LarpDir(cfg.InstallDir)))));
+            f.Children.Add(Row(Gui.V(Gui.T("Rampa y VODKA", "H3", 14.5), Gui.Gap(Gui.T(Core.HomeDir(cfg.InstallDir), "Small", 12.5), 0, 3, 0, 0)), Gui.Btn("Abrir", "BtnGhost", () => OpenFolder(Core.HomeDir(cfg.InstallDir)))));
             f.Children.Add(Rule());
             f.Children.Add(Row(Gui.V(Gui.T("Juego", "H3", 14.5), Gui.Gap(Gui.T(cfg.GameDir, "Small", 12.5), 0, 3, 0, 0)), Gui.Btn("Abrir", "BtnGhost", () => OpenFolder(cfg.GameDir))));
             var change = Busy(Gui.Btn("Cambiar carpetas", "Btn", () => { setupInst = null; ShowPage("setup"); }));
@@ -756,19 +752,6 @@ namespace LarpLauncher
 
             // Actualizaciones.
             var u = new StackPanel();
-            var ch = new Seg(new[] { new Choice("estable", "Estables"), new Choice("arreglos", "Con arreglos"), new Choice("pruebas", "De pruebas") }, "canal");
-            ch.Value = cfg.Channel;
-            ch.Changed += async v =>
-            {
-                cfg.Channel = v; cfg.Save(); latestKnown = null; declinedTag = "";
-                Core.Log("Versiones: " + v);
-                await CheckUpdates(false, true);
-            };
-            string chHelp = cfg.Channel == "estable" ? "Solo las versiones grandes. Los arreglos pequeños tardan en llegar, a veces días."
-                : cfg.Channel == "pruebas" ? "Todo lo que publiquen, también las builds de diagnóstico, que son para seguir un fallo concreto y pueden ir peor."
-                : "Las versiones grandes, las de arreglos y las candidatas, en cuanto salen. Sin las builds de diagnóstico.";
-            u.Children.Add(Row(Gui.V(Gui.T("Versiones de LarpCity", "H3", 14.5), Gui.Gap(Gui.T(chHelp, "Small", 12.5), 0, 3, 0, 0)), Busy(ch)));
-            u.Children.Add(Rule());
             var auto = new CheckBox { Style = Gui.S("Switch"), IsChecked = cfg.AutoUpdate };
             auto.Click += (s, e) => { cfg.AutoUpdate = auto.IsChecked == true; cfg.Save(); };
             u.Children.Add(Row(Gui.V(Gui.T("Actualizar solo", "H3", 14.5), Gui.Gap(Gui.T("Al abrir el launcher y al cerrar el juego. Tus partidas y gráficos ya preparados no se tocan.", "Small", 12.5), 0, 3, 0, 0)), auto));
@@ -776,7 +759,7 @@ namespace LarpLauncher
             string tag = Core.InstalledTag(cfg.InstallDir);
             string known = latestKnown == null ? "Tienes la " + (tag == "" ? "versión desconocida" : tag) + "."
                 : latestKnown.Tag == tag ? "Tienes la " + tag + ", la más reciente." : "Tienes la " + tag + ". La más reciente es la " + latestKnown.Tag + ".";
-            u.Children.Add(Row(Gui.V(Gui.T("LarpCity", "H3", 14.5), Gui.Gap(Gui.T(known, "Small", 12.5), 0, 3, 0, 0)),
+            u.Children.Add(Row(Gui.V(Gui.T("VODKA", "H3", 14.5), Gui.Gap(Gui.T(known + " Salen varias a la semana, a veces varias al día.", "Small", 12.5), 0, 3, 0, 0)),
                 Busy(Gui.Btn("Buscar ahora", "Btn", async () => await CheckUpdates(false, true)))));
             if (cfg.SkipTag != "")
             {
@@ -792,18 +775,44 @@ namespace LarpLauncher
                     Gui.Gap(Gui.T("Si con la " + tag + " te va peor, vuelve a la " + cfg.PrevTag + ". Tus partidas y ajustes no se tocan.", "Small", 12.5), 0, 3, 0, 0)),
                     Busy(Gui.Btn("Volver a la " + cfg.PrevTag, "Btn", async () => await RollBack()))));
             }
+            u.Children.Add(Rule());
+            u.Children.Add(Row(Gui.V(Gui.T("Reparar VODKA", "H3", 14.5), Gui.Gap(Gui.T("Vuelve a poner esta versión y sus componentes, por si falta o se ha estropeado algún archivo. Las partidas y los gráficos ya preparados no se tocan.", "Small", 12.5), 0, 3, 0, 0)),
+                Busy(Gui.Btn("Reparar", "Btn", async () => await RepairEngine()))));
             body.Children.Add(Gui.Gap(Gui.Card(u, "Actualizaciones"), 0, 16, 0, 0));
+
+            // Lo que dejó LarpCity, mientras quede algo.
+            var left = Core.Leftovers(cfg.InstallDir);
+            if (left.Count > 0)
+            {
+                var lc = new StackPanel();
+                string what = "el programa viejo, su caché de gráficos (VODKA prepara la suya), registros y scripts. Tus partidas no se tocan.";
+                string text = leftoverBytes > 0 ? "Ocupan " + Analysis.SizeText(leftoverBytes) + ": " + what : char.ToUpper(what[0]) + what.Substring(1);
+                if (leftoverBytes < 0 && !leftoverSizing)
+                {
+                    // Lo que ocupan se mira aparte (la caché de LarpCity son decenas de miles de archivos) y se enseña al acabar.
+                    leftoverSizing = true;
+                    var dirs = left;
+                    System.Threading.Tasks.Task.Run(() => Core.TreeBytes(dirs)).ContinueWith(r => Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        leftoverBytes = r.Result; leftoverSizing = false;
+                        if (page == "ajustes" && !busy) ShowPage(page);
+                    })));
+                }
+                lc.Children.Add(Row(Gui.V(Gui.T("Restos de LarpCity", "H3", 14.5), Gui.Gap(Gui.T(text, "Small", 12.5), 0, 3, 0, 0)),
+                    Busy(Gui.Btn("Borrar", "BtnAccent", async () => await CleanLeftovers(false)))));
+                body.Children.Add(Gui.Gap(Gui.Card(lc, "Limpieza"), 0, 16, 0, 0));
+            }
 
             // Sistema.
             var x = new StackPanel();
             if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia")
             {
-                string nv = nvHeap >= 1024 ? "Hecho (" + nvHeap + " MB)." : nvHeap == 0 ? "Sin hacer. El juego puede cerrarse con el error 0x887A0005." : "No lo he podido comprobar.";
+                string nv = nvState == 1 ? "Hecho." : nvState == 0 ? "Sin hacer. El juego puede cerrarse con el error 0x887A0005." : "No lo he podido comprobar.";
                 x.Children.Add(Row(Gui.V(Gui.T("Ajuste del driver de NVIDIA", "H3", 14.5), Gui.Gap(Gui.T(nv + " Necesita permiso de administrador.", "Small", 12.5), 0, 3, 0, 0)),
-                    Busy(Gui.Btn(nvHeap >= 1024 ? "Repetir" : "Hacer el ajuste", nvHeap == 0 ? "BtnAccent" : "Btn", async () => await FixNvidia(true)))));
+                    Busy(Gui.Btn(nvState == 1 ? "Repetir" : "Hacer el ajuste", nvState == 0 ? "BtnAccent" : "Btn", async () => await FixNvidia(true)))));
                 x.Children.Add(Rule());
             }
-            x.Children.Add(Row(Gui.V(Gui.T("Controles", "H3", 14.5), Gui.Gap(Gui.T("Teclas y mando, en un archivo de texto. Se abre con el Bloc de notas.", "Small", 12.5), 0, 3, 0, 0)), Gui.Btn("Editar", "Btn", EditControls)));
+            x.Children.Add(Row(Gui.V(Gui.T("Controles", "H3", 14.5), Gui.Gap(Gui.T("Teclado y ratón. Lo más cómodo es cambiarlos dentro del juego (F10, Controls); aquí se abre su archivo con el Bloc de notas.", "Small", 12.5), 0, 3, 0, 0)), Gui.Btn("Editar", "Btn", EditControls)));
             x.Children.Add(Rule());
             x.Children.Add(Row(Gui.V(Gui.T("Antivirus y caché", "H3", 14.5), Gui.Gap(Gui.T("Opcional. Quita de la revisión de Windows Defender solo la carpeta de la caché de gráficos, que no tiene programas. Ahorra procesador la primera vez.", "Small", 12.5), 0, 3, 0, 0)),
                 Gui.Btn("Quitar la caché", "Btn", DefenderExclusion)));
@@ -811,7 +820,7 @@ namespace LarpLauncher
 
             // Ayuda.
             var h = new StackPanel();
-            h.Children.Add(Row(Gui.V(Gui.T("Informe de errores", "H3", 14.5), Gui.Gap(Gui.T("Un .zip con los registros para pedir ayuda a los de LarpCity.", "Small", 12.5), 0, 3, 0, 0)),
+            h.Children.Add(Row(Gui.V(Gui.T("Informe de errores", "H3", 14.5), Gui.Gap(Gui.T("Un .zip con los registros para pedir ayuda a los de VODKA.", "Small", 12.5), 0, 3, 0, 0)),
                 Busy(Gui.Btn("Crear informe", "Btn", async () => await ZipLogs()))));
             h.Children.Add(Rule());
             h.Children.Add(Gui.T("Registro del launcher", "H3", 14.5));
@@ -819,30 +828,25 @@ namespace LarpLauncher
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 0) };
             logView.Loaded += (s, e) => logView.ScrollToEnd();
             h.Children.Add(logView);
-            h.Children.Add(Gui.Gap(Gui.Btn("Abrir el registro del juego", "BtnGhost", () => OpenFolder(Path.Combine(Core.LarpDir(cfg.InstallDir), "logs"))), 0, 10, 0, 0));
+            h.Children.Add(Gui.Gap(Gui.Btn("Abrir el registro del juego", "BtnGhost", () => OpenFolder(Path.Combine(Core.HomeDir(cfg.InstallDir), "logs"))), 0, 10, 0, 0));
             ((FrameworkElement)h.Children[h.Children.Count - 1]).HorizontalAlignment = HorizontalAlignment.Left;
             body.Children.Add(Gui.Gap(Gui.Card(h, "Ayuda"), 0, 16, 0, 0));
 
-            body.Children.Add(Gui.Gap(Colored("Rampa " + Core.OwnVersion + ". No es de los autores de LarpCity: solo lo instala y lo arranca.", "Dim", "Small", 12), 4, 16, 0, 4));
+            body.Children.Add(Gui.Gap(Colored("Rampa " + Core.OwnVersion + ". No es de los autores de VODKA: solo lo instala y lo arranca.", "Dim", "Small", 12), 4, 16, 0, 4));
             return Page("Ajustes", null, body);
         }
 
         void EditControls()
         {
-            string larp = Core.LarpDir(cfg.InstallDir);
-            string ctl = Path.Combine(larp, "controls.ini");
-            string ex = Path.Combine(larp, "controls.example.ini");
-            try
-            {
-                if (!File.Exists(ctl) && File.Exists(ex)) File.Copy(ex, ctl);
-                Process.Start("notepad.exe", "\"" + ctl + "\"");
-            }
+            string ctl = Core.BindingsFile(cfg.InstallDir);
+            if (!File.Exists(ctl)) { Info("Todavía no hay archivo de controles", "VODKA lo crea la primera vez que juegas. Mientras, puedes cambiarlos dentro del juego: F10, Controls."); return; }
+            try { Process.Start("notepad.exe", "\"" + ctl + "\""); }
             catch (Exception e) { Info("No se ha podido abrir", e.Message); }
         }
 
         void DefenderExclusion()
         {
-            string dir = Path.Combine(Core.LarpDir(cfg.InstallDir), @"cache\pipelines");
+            string dir = Core.CacheDir(cfg.InstallDir);
             if (!Confirm("Caché y antivirus", "La primera vez se crean unos 75.000 archivos pequeños de caché y el antivirus de Windows los revisa todos, lo que gasta procesador.\n\n"
                 + "Esto quita de la revisión SOLO esta carpeta, que no tiene programas:\n" + dir + "\n\nWindows te pedirá permiso.", "Seguir", "Cancelar")) return;
             try
@@ -872,14 +876,17 @@ namespace LarpLauncher
 
             // Paso 1.
             var p1 = new StackPanel();
-            p1.Children.Add(StepTitle("1", "Dónde va LarpCity"));
+            p1.Children.Add(StepTitle("1", "Dónde va VODKA"));
             p1.Children.Add(Gui.Gap(Gui.T("Una carpeta con unos 10 GB libres, mejor en un SSD. No puede ser la del juego.", "Small", 13), 38, 4, 0, 12));
             var instText = new TextBlock { Text = setupInst, Foreground = Gui.B("Foam"), FontSize = 13.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var pickInst = Busy(Gui.Btn("Elegir carpeta", "Btn", () =>
             {
-                string p = FolderPicker.Pick(Handle, "Elige dónde instalar LarpCity", setupInst);
+                string p = FolderPicker.Pick(Handle, "Elige dónde instalar VODKA", setupInst);
                 if (p == null) return;
-                if (Path.GetFileName(p.TrimEnd('\\')).Equals("Larp", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(p, "bin", "larp.exe")))
+                // Si eligen la carpeta Rampa (o la Larp de antes) en vez de la que la contiene.
+                string leaf = Path.GetFileName(p.TrimEnd('\\'));
+                if ((leaf.Equals("Rampa", StringComparison.OrdinalIgnoreCase) && Directory.Exists(Path.Combine(p, "motor")))
+                    || (leaf.Equals("Larp", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(p, "bin", "larp.exe"))))
                     p = Path.GetDirectoryName(p.TrimEnd('\\'));
                 setupInst = p;
                 ShowPage("setup");
@@ -912,9 +919,8 @@ namespace LarpLauncher
             body.Children.Add(Gui.Gap(Gui.Card(p2), 0, 14, 0, 0));
 
             // Gráfica y botón.
-            string flavor = Core.Flavor(hw.Gpu);
-            string gtxt = hw.Gpu == null ? "No he podido ver qué gráfica tienes. Se instala la versión para NVIDIA."
-                : "Tu gráfica es una " + hw.Gpu.Name + " de " + hw.Gpu.VramText + ". Se instala la versión para " + Core.FlavorName(flavor) + ".";
+            string gtxt = hw.Gpu == null ? "No he podido ver qué gráfica tienes. VODKA funciona con gráficas NVIDIA RTX."
+                : "Tu gráfica es una " + hw.Gpu.Name + " de " + hw.Gpu.VramText + ".";
             if (!hw.Class.Supported && hw.Gpu != null) gtxt += " Ojo: " + hw.Class.Why + ".";
             body.Children.Add(Gui.Gap(Gui.T(gtxt, "Small", 13), 4, 22, 0, 16));
 
@@ -939,7 +945,7 @@ namespace LarpLauncher
                 row.Children.Add(back);
             }
             body.Children.Add(row);
-            body.Children.Add(Gui.Gap(Colored(have ? "LarpCity ya está en esa carpeta: solo guardo las carpetas." : "Descarga LarpCity (unos 130 MB) de su página oficial en GitHub y deja los gráficos ajustados a tu PC.", "Mist", "Small", 12.5), 2, 12, 0, 0));
+            body.Children.Add(Gui.Gap(Colored(have ? "VODKA ya está en esa carpeta: solo guardo las carpetas." : "Descarga VODKA de su página en GitHub y sus componentes (DLSS, FSR, XeSS…) de sus autores, y deja los gráficos ajustados a tu PC.", "Mist", "Small", 12.5), 2, 12, 0, 0));
 
             return Page(installed ? "Carpetas" : "Bienvenido", installed ? null : "Dos carpetas y listo. Lo demás (versión para tu gráfica, ajustes de gráficos y de NVIDIA) lo hago yo.", body);
         }
@@ -961,7 +967,7 @@ namespace LarpLauncher
             string d = setupGame ?? "";
             if (d == "") { text = "Elige la carpeta del juego."; color = "Mist"; return false; }
             if (!File.Exists(Path.Combine(d, Core.GameExe))) { text = "Aquí no está " + Core.GameExe + "."; color = "Coral"; return false; }
-            if (Core.IsInside(setupInst, d)) { text = "LarpCity no puede ir dentro de la carpeta del juego. Elige otra en el paso 1."; color = "Coral"; return false; }
+            if (Core.IsInside(setupInst, d)) { text = "VODKA no puede ir dentro de la carpeta del juego. Elige otra en el paso 1."; color = "Coral"; return false; }
             string w = Core.GameWarning(d);
             if (w != null) { text = "Juego encontrado, pero " + w; color = "Sodium"; }
             else { text = "Juego encontrado."; color = "Mint"; }

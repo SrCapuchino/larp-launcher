@@ -18,7 +18,7 @@ namespace LarpLauncher
     {
         public string Family = "";     // "RTX 50", "RX 7000"…
         public double Score;           // 0 = desconocido
-        public bool Supported = true;  // false: no tiene lo que LarpCity necesita (DXR 1.1, mesh shaders)
+        public bool Supported = true;  // false: VODKA no funciona en ella (solo NVIDIA RTX: DXR 1.1, mesh shaders)
         public string Why = "";        // por qué no
         public bool Laptop;
         public bool DlssFrameGen;      // generación de fotogramas de DLSS (RTX 40 y 50)
@@ -64,7 +64,7 @@ namespace LarpLauncher
                 {
                     c.Family = "GTX";
                     c.Supported = false;
-                    c.Why = "las GeForce GTX no tienen trazado de rayos ni mesh shaders, que LarpCity necesita";
+                    c.Why = "las GeForce GTX no tienen trazado de rayos ni mesh shaders, que VODKA necesita";
                 }
                 else if (Regex.IsMatch(n, @"RTX\s*(A|PRO)?\s*\d{4}", RegexOptions.IgnoreCase)) { c.Family = "RTX profesional"; c.Dlss = true; }
             }
@@ -79,7 +79,7 @@ namespace LarpLauncher
                     c.Score = Amd.TryGetValue(key, out s) ? s : 0;
                     string suf = m.Groups[4].Value.ToUpperInvariant();
                     if (suf == "XTX") c.Score += 0.25; else if (suf == "XT" || suf == "GRE") c.Score += 0.1;
-                    if (gen == 5) { c.Supported = false; c.Why = "las Radeon RX 5000 no tienen trazado de rayos, que LarpCity necesita"; }
+                    c.Supported = false; c.Why = "VODKA solo funciona con gráficas NVIDIA RTX (en AMD el driver suele fallar al preparar los gráficos)";
                 }
                 else if (Regex.IsMatch(n, @"Radeon\s*(\(TM\)\s*)?Graphics|Vega", RegexOptions.IgnoreCase))
                 {
@@ -91,8 +91,8 @@ namespace LarpLauncher
                 if ((m = Regex.Match(n, @"Arc\s*(\(TM\)\s*)?([AB])(\d)(\d\d)", RegexOptions.IgnoreCase)).Success)
                 {
                     c.Family = "Arc " + m.Groups[2].Value.ToUpperInvariant();
-                    if (m.Groups[2].Value.ToUpperInvariant() == "A") { c.Supported = false; c.Why = "las Intel Arc de la serie A no tienen una función de D3D12 que LarpCity necesita"; }
-                    else c.Score = m.Groups[3].Value == "5" ? 0.9 : 0.75;
+                    c.Supported = false; c.Why = "VODKA solo funciona con gráficas NVIDIA RTX";
+                    c.Score = m.Groups[3].Value == "5" ? 0.9 : 0.75;
                 }
                 else { c.Family = "integrada"; c.Supported = false; c.Why = "es una gráfica integrada en el procesador, muy por debajo de lo que pide el juego"; }
             }

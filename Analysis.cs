@@ -1,6 +1,6 @@
-// Análisis: qué perfil le va a un PC, y qué pasó en la última partida según logs\play.log de LarpCity.
+// Análisis: qué perfil le va a un PC, y qué pasó en la última partida según logs\play.log de VODKA.
 //
-// play.log trae cada 5 segundos dos líneas de larp_gpu::host:
+// play.log trae cada 5 segundos dos líneas de larp_gpu::host (VODKA viene de LarpCity y conserva sus nombres internos):
 //   "37.0 fps, 27.1 ms/frame (…), 3396 draws/frame; dropped per frame: 0 without a host pipeline (0 being made), …; the card about 100% busy"
 //   "  card memory, the system's count: the card's own in use 6821 MB of a budget of 11175 MB, the PC's shared with the card in use 869 MB of 15188 MB"
 // y al compilar: "pipelines: those of the title's creations in earlier runs are queued listed=N queued=N …",
@@ -49,7 +49,7 @@ namespace LarpLauncher
 
     class Session
     {
-        public string LarpBuild = "", Console = "", Resolution = "";
+        public string Build = "", Console = "", Resolution = "";
         public DateTime Start, End;
         public List<Sample> Samples = new List<Sample>();
         public int Queued = -1, Made = -1;      // compilación: en cola al empezar y hechos al acabar
@@ -86,7 +86,7 @@ namespace LarpLauncher
             double score = h.Class.Score;
 
             if (g == null) { v.ProfileId = "bajo"; v.Headline = "No he podido ver tu gráfica"; v.Reasons.Add("Uso un perfil prudente hasta que juegues una partida y pueda medirla."); return v; }
-            if (!h.Class.Supported) v.Warnings.Add("Tu " + g.Name + " no sirve para LarpCity: " + h.Class.Why + ". El juego no arrancará o fallará al entrar en el mundo.");
+            if (!h.Class.Supported) v.Warnings.Add("Tu " + g.Name + " no sirve para VODKA: " + h.Class.Why + ". El juego no arrancará o fallará al entrar en el mundo.");
 
             if (vram > 0 && vram <= 6.5) { v.ProfileId = "minimo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo hay que ahorrar memoria: Series S, 1080p y texturas dos niveles menos."); }
             else if (vram > 0 && vram <= 8.5) { v.ProfileId = "bajo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo, Series S a 1080p y algo menos de presupuesto de texturas evitan cierres."); }
@@ -102,10 +102,10 @@ namespace LarpLauncher
             else if (h.Class.Dlss) v.Reasons.Add("Tu gráfica tiene DLSS: el perfil lo usa en modo Rendimiento.");
 
             if (h.Ram > 0 && h.RamGb < 15) v.Warnings.Add("Tienes " + Gb(h.RamGb) + " de RAM. El juego pide 16 GB: cierra el navegador y todo lo que puedas antes de jugar.");
-            else if (h.Ram > 0 && h.RamGb < 24) v.Reasons.Add("Con " + Gb(h.RamGb) + " de RAM, LarpCity limita solo los hilos que compilan los gráficos.");
+            else if (h.Ram > 0 && h.RamGb < 24) v.Reasons.Add("Con " + Gb(h.RamGb) + " de RAM, VODKA limita solo los hilos que compilan los gráficos.");
             if (h.CommitLimit > 0 && h.CommitGb < 40)
                 v.Warnings.Add("La memoria virtual de Windows (RAM más archivo de paginación) es de " + Gb(h.CommitGb) + ". En otros PCs el juego ha llegado a usar casi 40 GB entre todo: sube el archivo de paginación para que no se cierre.");
-            if (h.DiskKind == "HDD") v.Warnings.Add("LarpCity está en un disco duro mecánico. La primera preparación de gráficos y las cargas serán mucho más lentas: si puedes, ponlo en un SSD.");
+            if (h.DiskKind == "HDD") v.Warnings.Add("Rampa está en un disco duro mecánico. La primera preparación de gráficos y las cargas serán mucho más lentas: si puedes, ponlo en un SSD.");
             if (g.Vendor == "nvidia" && g.DriverText != "" && Regex.IsMatch(g.DriverText, @"^\d{3}\.") && int.Parse(g.DriverText.Substring(0, 3)) < 560)
                 v.Warnings.Add("Tu driver de NVIDIA (" + g.DriverText + ") es viejo. Actualízalo desde la app de NVIDIA o nvidia.com.");
 
@@ -116,13 +116,23 @@ namespace LarpLauncher
 
         public static string Gb(double gb) { return Math.Round(gb).ToString("0") + " GB"; }
 
+        // Tamaño de unos archivos para el jugador: «850 MB», «3,4 GB».
+        public static string SizeText(long bytes)
+        {
+            if (bytes < 0) return "un tamaño desconocido";
+            if (bytes < 1073741824L) return Math.Max(1, (int)Math.Round(bytes / 1048576.0)) + " MB";
+            return (bytes / 1073741824.0).ToString("0.0", SaveSet.Es) + " GB";
+        }
+
         // ---------- registro ----------
         static readonly Regex RxFps = new Regex(@"^(\S+)\s+INFO larp_gpu::host: ([\d.]+) fps, ([\d.]+) ms/frame .*?(\d+) draws/frame;.*?\((\d+) being made\).*?the card about (\d+)% busy", RegexOptions.Compiled);
-        static readonly Regex RxMem = new Regex(@"card's own in use (\d+) MB of a budget of (\d+) MB, the PC's shared with the card in use (\d+) MB", RegexOptions.Compiled);
+        // LarpCity: «the card's own in use 752 MB of a budget of 11175 MB, the PC's shared with the card in use 183 MB»;
+        // VODKA añade «memory» («the card's own memory in use …»).
+        static readonly Regex RxMem = new Regex(@"card's own (?:memory )?in use (\d+)\s*MB of a budget of (\d+)\s*MB, the PC's shared with the card in use (\d+)\s*MB", RegexOptions.Compiled);
         static readonly Regex RxTime = new Regex(@"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z)", RegexOptions.Compiled);
         static readonly Regex RxAnsi = new Regex(@"\x1b\[[0-9;]*m", RegexOptions.Compiled);
 
-        public static string PlayLog(string installDir) { return Path.Combine(Core.LarpDir(installDir), "logs", "play.log"); }
+        public static string PlayLog(string installDir) { return Path.Combine(Core.HomeDir(installDir), "logs", "play.log"); }
 
         public static Session Read(string path) { return File.Exists(path) ? Parse(ReadShared(path)) : null; }
 
@@ -213,15 +223,15 @@ namespace LarpLauncher
                     last.VramUsed = int.Parse(f.Groups[1].Value); last.VramBudget = int.Parse(f.Groups[2].Value); last.SharedUsed = int.Parse(f.Groups[3].Value);
                     return;
                 }
-                if (l.Contains("larp build "))
+                if (l.Contains("vodka build ") || l.Contains("larp build "))
                 {
-                    var m = Regex.Match(l, @"larp build (\S+)"); if (m.Success) s.LarpBuild = m.Groups[1].Value;
+                    var m = Regex.Match(l, @"(?:vodka|larp) build (\S+)"); if (m.Success) s.Build = m.Groups[1].Value;
                 }
                 else if (l.Contains("pipelines: those of the title's creations in earlier runs are queued"))
                 {
                     var m = Regex.Match(l, @"queued=(\d+)"); if (m.Success) s.Queued = int.Parse(m.Groups[1].Value);
                 }
-                else if (l.Contains("pipelines: every queued one is made"))
+                else if (l.Contains("pipelines: every queued one is made") || l.Contains("it was held until every queued pipeline was made"))
                 {
                     s.CompileDone = true;
                     var m = Regex.Match(l, @"made=(\d+)"); if (m.Success) s.Made = int.Parse(m.Groups[1].Value);

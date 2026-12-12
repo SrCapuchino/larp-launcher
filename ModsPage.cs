@@ -38,8 +38,8 @@ namespace LarpLauncher
             try { cat = Mods.Catalog(inst); }
             catch (Exception e) { return Page("Mods", "No he podido leer la lista de mods: " + e.Message, body); }
             foreach (var m in cat.Mods) body.Children.Add(Gui.Gap(ModCard(m), 0, 0, 0, 16));
-            body.Children.Add(Gui.Gap(Colored("Los mods son de sus autores, no de LarpCity ni del launcher. El launcher descarga exactamente la versión que se ha revisado y comprueba que no ha cambiado; "
-                + "al quitarlo deja la carpeta de LarpCity como estaba. Se ponen al pulsar Jugar.", "Dim", "Small", 12), 4, 4, 0, 4));
+            body.Children.Add(Gui.Gap(Colored("Los mods son de sus autores, no de VODKA ni del launcher. El launcher descarga exactamente la versión que se ha revisado y comprueba que no ha cambiado; "
+                + "al quitarlo deja la carpeta de VODKA como estaba. Se ponen al pulsar Jugar.", "Dim", "Small", 12), 4, 4, 0, 4));
 
             string lead = playing ? "El juego está abierto: los ajustes de cada mod se aplican al momento; activar o quitar, al cerrarlo."
                 : "Opcionales. Cada uno se activa y se quita con un botón, y solo cambia tu juego.";
@@ -195,7 +195,7 @@ namespace LarpLauncher
                     await Task.Run(() => Mods.Download(inst, m, Status));
                 }
                 Mods.Enable(inst, m);
-                if (!Core.LarpRunning())
+                if (!Core.EngineRunning())
                 {
                     var warn = await Task.Run(() => Mods.Apply(inst));
                     if (warn.Count > 0) { SetBusy(false); Info("Aviso", string.Join("\n\n", warn)); }
@@ -216,7 +216,7 @@ namespace LarpLauncher
         async Task ModUpdate(ModDef m)
         {
             if (busy) return;
-            if (Core.LarpRunning()) { Info("El juego está abierto", "Ciérralo antes de actualizar el mod."); return; }
+            if (Core.EngineRunning()) { Info("El juego está abierto", "Ciérralo antes de actualizar el mod."); return; }
             string inst = cfg.InstallDir;
             SetBusy(true);
             try
@@ -252,7 +252,7 @@ namespace LarpLauncher
         {
             string inst = cfg.InstallDir;
             if (ask && !Confirm("Terminar de quitar " + m.Name, "¿Ya has guardado y vuelto a cargar tu partida con el mod apagado, como se explica arriba?", "Sí, quitarlo", "Todavía no")) return;
-            if (Core.LarpRunning()) { Info("El juego está abierto", "Ciérralo y vuelve a pulsar el botón."); return; }
+            if (Core.EngineRunning()) { Info("El juego está abierto", "Ciérralo y vuelve a pulsar el botón."); return; }
             try
             {
                 Mods.Remove(inst, m);

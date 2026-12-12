@@ -1,9 +1,9 @@
 // Ajustes gráficos y de rendimiento que el launcher sabe cambiar, en cuatro sitios:
-//   settings.ini (Larp\data\7952987A): los del menú F10 de LarpCity. Se edita como lo hace larp (settings/file.rs):
+//   settings.ini (Rampa\data\7952987A): los del menú F10 de VODKA. Se edita como lo hace VODKA (settings/file.rs, heredado de LarpCity):
 //     se cambia solo la línea de la clave, conservando su comentario; si falta, va al final de su sección.
-//   options.ini (Larp): frame_rate y stream_budget, que el launcher escribe desde LarpLauncher.ini antes de jugar.
-//   Variables LARP_* que el launcher pone al arrancar (Config.Env), para lo que no tiene sitio en los .ini.
-//   LarpLauncher.ini: consola (Series S/X) e intro.
+//   Variables LARP_* que el launcher pone al arrancar (Config.Env), para lo que no tiene sitio en settings.ini.
+//   LarpLauncher.ini: consola (Series S/X), fps, presupuesto de texturas e intro, que van al arrancar vodka.exe
+//   (--console, LARP_FRAME_RATE, --stream-budget, -skipToIIS).
 // Los perfiles (Mínimo… Ultra) son conjuntos de valores de este catálogo, elegidos según el PC.
 
 using System;
@@ -30,7 +30,7 @@ namespace LarpLauncher
         public string Section = "picture";
         public string Group = "";
         public string Label = "", Help = "";
-        public bool Tested = true;       // false: [untested] en settings.ini (LarpCity no sabe aún su efecto)
+        public bool Tested = true;       // false: [untested] en settings.ini (VODKA no sabe aún su efecto)
         public bool AtStart;             // se aplica al arrancar el juego (no al momento)
         public List<Choice> Choices = new List<Choice>();
         public Func<Hardware, bool> Shown = h => true;
@@ -42,7 +42,7 @@ namespace LarpLauncher
         }
     }
 
-    // settings.ini de larp, línea a línea.
+    // settings.ini de VODKA, línea a línea.
     class SettingsFile
     {
         public readonly string Path;
@@ -50,7 +50,7 @@ namespace LarpLauncher
 
         public SettingsFile(string installDir)
         {
-            Path = System.IO.Path.Combine(Core.LarpDir(installDir), "data", Saves.TitleId, "settings.ini");
+            Path = System.IO.Path.Combine(Core.HomeDir(installDir), "data", Saves.TitleId, "settings.ini");
             if (File.Exists(Path)) lines = File.ReadAllLines(Path, Encoding.UTF8).ToList();
         }
 
@@ -106,7 +106,7 @@ namespace LarpLauncher
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
             if (!File.Exists(Path) && lines.All(l => !l.TrimStart().StartsWith(";")))
-                lines.InsertRange(0, new[] { "; Ajustes de LarpCity para este juego. El menú del juego (F10) y Rampa los cambian aquí.", "" });
+                lines.InsertRange(0, new[] { "; Ajustes de VODKA para este juego. El menú del juego (F10) y Rampa los cambian aquí.", "" });
             File.WriteAllText(Path, string.Join("\r\n", lines) + "\r\n", new UTF8Encoding(false));
         }
     }
@@ -199,11 +199,11 @@ namespace LarpLauncher
 
             // ---- Reescalado y fluidez ----
             add(new SettingDef { Key = "upscaler", Group = Scaling, Label = "Reescalado",
-                Help = "Dibuja la imagen más pequeña y la amplía. Es lo que más rendimiento da. Por defecto LarpCity usa DLSS si puede y si no FSR.",
-                Choices = C("default", "Automático", "dlss", "NVIDIA DLSS", "fsr", "AMD FSR", "off", "El del juego") });
+                Help = "Dibuja la imagen más pequeña y la amplía. Es lo que más rendimiento da. Por defecto VODKA usa el del juego (TAAU); DLSS se ve mejor y rinde más.",
+                Choices = C("default", "El del juego (TAAU)", "dlss", "NVIDIA DLSS", "fsr", "AMD FSR", "xess", "Intel XeSS") });
             add(new SettingDef { Key = "upscaler_mode", Group = Scaling, Label = "Calidad del reescalado",
                 Help = "Cuánto más pequeña se dibuja la imagen antes de ampliarla. Rendimiento dibuja la mitad de ancho y de alto.",
-                Choices = C("default", "Rendimiento (por defecto)", "native", "Nativa", "quality", "Calidad", "balanced", "Equilibrado",
+                Choices = C("default", "Rendimiento (por defecto)", "native", "Nativa (DLAA con DLSS)", "ultra quality", "Ultra calidad", "quality", "Calidad", "balanced", "Equilibrado",
                             "performance", "Rendimiento", "ultra performance", "Ultra rendimiento") });
             add(new SettingDef { Key = "upscaler_sharpening", Group = Scaling, Label = "Nitidez",
                 Help = "Afila la imagen reescalada. Útil con Rendimiento o Ultra rendimiento.",
@@ -212,8 +212,8 @@ namespace LarpLauncher
                 Help = "Inventa imágenes entre las del juego: se ve más fluido, pero no responde antes y gasta algo de memoria de vídeo.",
                 Choices = C("default", "No", "2x", "2x", "3x", "3x", "4x", "4x") });
             add(new SettingDef { Key = "frame_generator", Group = Scaling, Label = "Quién genera los fotogramas",
-                Help = "DLSS solo en RTX 40 y 50. FSR funciona en cualquier gráfica. MVFG es el propio de LarpCity.",
-                Choices = C("default", "Automático", "dlss", "DLSS", "fsr", "FSR", "mvfg", "MVFG de LarpCity") });
+                Help = "DLSS en RTX 40 y 50, y en RTX 20 y 30 con el desbloqueo que pone VODKA. FSR (solo 2x) en cualquier gráfica. XeSS hace 2x en NVIDIA.",
+                Choices = C("default", "Automático", "dlss", "DLSS", "fsr", "FSR", "xess", "Intel XeSS") });
             add(new SettingDef { Key = "reflex", Group = Scaling, Label = "NVIDIA Reflex", Shown = h => h.Gpu != null && h.Gpu.Vendor == "nvidia",
                 Help = "Reduce el retraso entre el mando y la pantalla. Boost además mantiene la gráfica a tope de reloj.",
                 Choices = C("default", "Activado (por defecto)", "off", "Desactivado", "boost", "Boost") });
@@ -228,10 +228,10 @@ namespace LarpLauncher
                 Help = "Cada nivel menos quita unas tres cuartas partes de la memoria de las texturas cercanas.",
                 Choices = C("default", "Completo", "1 level down", "Un nivel menos", "2 levels down", "Dos niveles menos") });
             add(new SettingDef { Key = "LARP_KEPT_MIPS_MB", Store = Store.Env, Group = Vram, AtStart = true, Label = "Reserva de texturas sin usar",
-                Help = "Texturas que LarpCity guarda por si vuelves a una zona. Menos deja más memoria libre, a cambio de recargarlas.",
+                Help = "Texturas que VODKA guarda por si vuelves a una zona. Menos deja más memoria libre, a cambio de recargarlas.",
                 Choices = C("default", "Automática", "128", "128 MB", "256", "256 MB", "512", "512 MB") });
 
-            // ---- Calidad (sin probar por LarpCity) ----
+            // ---- Calidad (sin probar por VODKA) ----
             Action<string, string, string> q = (key, label, help) => add(new SettingDef { Key = key, Section = "untested", Group = Quality, Tested = false,
                 Label = label, Help = help, Choices = Levels });
             q("rt_directional_shadows", "Sombras del sol con trazado de rayos", "Las que más cuestan en muchas gráficas.");
@@ -249,8 +249,6 @@ namespace LarpLauncher
             q("tree_quality", "Árboles", "");
             add(new SettingDef { Key = "grass_lod", Section = "untested", Group = Quality, Tested = false, Label = "Distancia de la hierba",
                 Choices = C("default", "Del juego", "0.5", "Corta", "0.75", "Media", "1", "Normal", "1.5", "Larga") });
-            add(new SettingDef { Key = "object_detail_distance", Section = "untested", Group = Quality, Tested = false, Label = "Distancia de detalle de objetos",
-                Choices = C("default", "Del juego", "0.5", "Corta", "0.75", "Media", "1", "Normal", "1.5", "Larga") });
 
             // ---- Avanzado ----
             add(new SettingDef { Key = "LARP_PRELOAD_THREADS", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Hilos para preparar los gráficos",
@@ -259,16 +257,16 @@ namespace LarpLauncher
             add(new SettingDef { Key = "LARP_PIPELINE_WAIT_MS", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Menos tirones al conducir",
                 Help = "Espera unos milisegundos por cada efecto nuevo en vez de saltárselo. Quita tirones la primera vez que algo aparece.",
                 Choices = C("default", "No", "4", "4 ms", "8", "8 ms") });
-            add(new SettingDef { Key = "LARP_MFG_UNLOCKER", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Generación de fotogramas DLSS en RTX 20 y 30",
-                Shown = h => h.Class.Dlss && !h.Class.DlssFrameGen,
-                Help = "Desbloquea la de DLSS en gráficas que no la traen de serie (luego elígela en Reescalado y fluidez). Gasta algo de memoria de vídeo: con 6 GB o menos, mejor no.",
-                Choices = C("default", "No", "1", "Sí") });
+            add(new SettingDef { Key = "LARP_MFG_UNLOCKER", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Desbloqueo de la generación de fotogramas DLSS",
+                Shown = h => h.Class.Dlss && !h.Class.MultiFrameGen,
+                Help = "VODKA lo pone para que las RTX 20 y 30 tengan la de DLSS y las RTX 40 la de 3x y 4x (luego elígela en Reescalado y fluidez). Si te da problemas, quítalo.",
+                Choices = C("default", "Puesto (por defecto)", "off", "Quitado") });
             add(new SettingDef { Key = "LARP_DLSS_PRESET", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Modelo de DLSS",
-                Shown = h => h.Class.Dlss, Help = "M es el que usa LarpCity. K y L son otros modelos transformer: a veces más nítidos.",
-                Choices = C("default", "M (por defecto)", "K", "K", "L", "L") });
+                Shown = h => h.Class.Dlss, Help = "Por defecto, el que elige VODKA. K, L y M son modelos transformer: alguno puede verse más nítido.",
+                Choices = C("default", "Automático", "K", "K", "L", "L", "M", "M") });
             add(new SettingDef { Key = "LARP_PERF_OVERLAY", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Panel de rendimiento al empezar",
                 Help = "El que sale con F9: fotogramas, tiempos y memoria.",
-                Choices = C("default", "No", "mini", "Pequeño", "medium", "Grande") });
+                Choices = C("default", "No", "1", "Sí") });
             add(new SettingDef { Key = "LARP_HDR", Store = Store.Env, Group = Advanced, AtStart = true, Label = "HDR",
                 Help = "Solo si tu pantalla tiene HDR y está activado en Windows.",
                 Choices = C("default", "No", "1", "Sí") });

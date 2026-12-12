@@ -1,16 +1,16 @@
 // Cargador de partidas: el juego no tiene menú para elegir partida (siempre sigue por la última), así que el
 // launcher guarda varias "partidas" (cada una, una carpeta saves completa) y antes de jugar pone la elegida en
-// Larp\data\7952987A\saves; al cerrar el juego copia el progreso de vuelta a su partida.
+// Rampa\data\7952987A\saves; al cerrar el juego copia el progreso de vuelta a su partida.
 //
-// Formato (el de larp, crates/larp-hle/src/modules/xgamesave.rs):
+// Formato (el de LarpCity y VODKA, crates/larp-hle/src/modules/xgamesave.rs):
 //   saves\<XUID 16 hex>\<config>\<contenedor>~<hash>\v<N>\{manifest, 0, 1, ...}
 //   la versión válida es la v<N> más alta (las v<N>.new son escrituras a medias);
 //   manifest = cadenas (u32 longitud + UTF-8): nombre, nombre visible, nombres de los blobs (blob i = archivo i).
 //   El blob "Save Game Header" del juego lleva la fecha (u32 Unix en 0x10) y el título (UTF-16 desde 0x24).
 //   Los contenedores SARCnnnn son los guardados; Player y SettingsProfileSettings van con la partida.
 //
-// Biblioteca: Larp\partidas\<id>\{info.ini, saves\}; Larp\partidas\activa.txt = la que está ahora en data\;
-// Larp\partidas\_copias\<fecha>\saves = copia de seguridad de data\ antes de cada cambio (se guardan 20).
+// Biblioteca: Rampa\partidas\<id>\{info.ini, saves\}; Rampa\partidas\activa.txt = la que está ahora en data\;
+// Rampa\partidas\_copias\<fecha>\saves = copia de seguridad de data\ antes de cada cambio (se guardan 20).
 
 using System;
 using System.Collections.Generic;
@@ -69,8 +69,8 @@ namespace LarpLauncher
         const string HeaderBlob = "Save Game Header";
         const int KeepBackups = 20;
 
-        public static string Root(string inst) { return Path.Combine(Core.LarpDir(inst), "partidas"); }
-        public static string DataSaves(string inst) { return Path.Combine(Core.LarpDir(inst), "data", TitleId, "saves"); }
+        public static string Root(string inst) { return Path.Combine(Core.HomeDir(inst), "partidas"); }
+        public static string DataSaves(string inst) { return Path.Combine(Core.HomeDir(inst), "data", TitleId, "saves"); }
         static string ActiveFile(string inst) { return Path.Combine(Root(inst), "activa.txt"); }
 
         public static string ActiveId(string inst)
@@ -281,7 +281,7 @@ namespace LarpLauncher
             if (List(inst).Count > 0) return;
             string data = DataSaves(inst);
             bool has = HasContainers(data);
-            var s = Create(inst, "Mi partida", has ? "la que había en Larp\\data" : "nueva");
+            var s = Create(inst, "Mi partida", has ? "la que había en data" : "nueva");
             if (has) Mirror(data, s.SavesDir);
             SetActive(inst, s.Id);
             Core.Log("Partidas: creada «" + s.Name + "»" + (has ? " con la partida que ya tenías." : " (vacía)."));
@@ -290,7 +290,7 @@ namespace LarpLauncher
         // Tras jugar: el progreso de data\ vuelve a su partida.
         public static void SyncBack(string inst)
         {
-            if (Core.LarpRunning()) return;
+            if (Core.EngineRunning()) return;
             var s = Find(inst, ActiveId(inst));
             string data = DataSaves(inst);
             if (s == null || !Directory.Exists(data)) return;
@@ -300,7 +300,7 @@ namespace LarpLauncher
         // Antes de jugar: pone la partida `id` en data\.
         public static void Activate(string inst, string id)
         {
-            if (Core.LarpRunning()) throw new Exception("el juego está abierto");
+            if (Core.EngineRunning()) throw new Exception("el juego está abierto");
             var target = Find(inst, id);
             if (target == null) throw new Exception("no encuentro esa partida");
             string data = DataSaves(inst);
@@ -310,7 +310,7 @@ namespace LarpLauncher
             if (Find(inst, active) != null) SyncBack(inst);
             else if (HasContainers(data))
             {
-                var rescued = Create(inst, "Partida recuperada " + DateTime.Now.ToString("dd-MM HH.mm"), "estaba en Larp\\data sin partida asignada");
+                var rescued = Create(inst, "Partida recuperada " + DateTime.Now.ToString("dd-MM HH.mm"), "estaba en data sin partida asignada");
                 Mirror(data, rescued.SavesDir);
                 Core.Log("Partidas: lo que había en data\\ se ha guardado como «" + rescued.Name + "».");
             }
@@ -337,7 +337,7 @@ namespace LarpLauncher
                     }
                     if (prefix != null) break;
                 }
-                if (prefix == null) throw new Exception("ese .zip no tiene una carpeta de partidas (saves) de larp");
+                if (prefix == null) throw new Exception("ese .zip no tiene una carpeta de partidas (saves)");
                 var s = Create(inst, name, "importada de " + Path.GetFileName(zipPath));
                 string root = Path.GetFullPath(s.SavesDir).TrimEnd('\\') + "\\";
                 try
@@ -380,7 +380,7 @@ namespace LarpLauncher
         public static SaveSet ImportFolder(string inst, string dir, string name)
         {
             string src = FindSavesDir(dir);
-            if (src == null) throw new Exception("en esa carpeta no hay partidas de larp (busco la carpeta saves)");
+            if (src == null) throw new Exception("en esa carpeta no hay partidas (busco la carpeta saves)");
             var s = Create(inst, name, "importada de " + dir);
             CopyDir(src, s.SavesDir);
             s.Slots = ReadSlots(s.SavesDir);
@@ -416,7 +416,7 @@ namespace LarpLauncher
         {
             if (ActiveId(inst) == s.Id)
             {
-                if (Core.LarpRunning()) throw new Exception("el juego está abierto con esa partida");
+                if (Core.EngineRunning()) throw new Exception("el juego está abierto con esa partida");
                 Backup(inst);
                 string data = DataSaves(inst);
                 if (Directory.Exists(data)) Directory.Delete(data, true);

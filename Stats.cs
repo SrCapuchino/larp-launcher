@@ -2,11 +2,11 @@
 //   - sesiones: las apunta el launcher al cerrar el juego; las de antes se sacan una vez de LarpLauncher.log
 //     ("Arrancando como Xbox Series S" ... "El juego se ha cerrado (código N).");
 //   - misiones: el título de la cabecera de cada guardado (lo único sin cifrar del guardado);
-//   - fotos: Larp\data\7952987A\storage\GA411_<uid> son las fotos del móvil del juego: JPEG dentro
+//   - fotos: Rampa\data\7952987A\storage\GA411_<uid> son las fotos del móvil del juego: JPEG dentro
 //     (etiqueta "JPEG", u32 en +8 = tamaño, datos en +12) y un JSON al final con "creat" (hora Unix real).
 // El progreso del juego (especies, coleccionables, %) va cifrado en el guardado y no se lee.
 //
-// Se guarda en Larp\estadisticas (las actualizaciones de LarpCity no lo tocan):
+// Se guarda en Rampa\estadisticas (las actualizaciones de VODKA no lo tocan):
 //   sesiones.tsv  inicio, fin, código, cerrado por el usuario, id y nombre de partida, fps medio, fps bajo,
 //                 objetivo, segundos jugando, gráficos preparados, origen ("launcher" o "registro")
 //   misiones.tsv  primera vez vista, id de partida, título, venía importada (1/0)
@@ -81,7 +81,7 @@ namespace LarpLauncher
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         static readonly DateTime LauncherStarted = System.Diagnostics.Process.GetCurrentProcess().StartTime;
 
-        public static string Dir(string inst) { return Path.Combine(Core.LarpDir(inst), "estadisticas"); }
+        public static string Dir(string inst) { return Path.Combine(Core.HomeDir(inst), "estadisticas"); }
         public static string PhotoDir(string inst) { return Path.Combine(Dir(inst), "fotos"); }
         static string F(string inst, string name) { return Path.Combine(Dir(inst), name); }
 
@@ -297,7 +297,7 @@ namespace LarpLauncher
         // Copia al archivo del launcher las fotos del móvil que aún no tenga.
         static void ArchivePhotos(string inst)
         {
-            string storage = Path.Combine(Core.LarpDir(inst), "data", Saves.TitleId, "storage");
+            string storage = Path.Combine(Core.HomeDir(inst), "data", Saves.TitleId, "storage");
             if (!Directory.Exists(storage)) return;
             string dir = PhotoDir(inst);
             var have = Directory.Exists(dir) ? new HashSet<string>(Directory.GetFiles(dir, "*.jpg").Select(f => Uid(f))) : new HashSet<string>();
@@ -370,7 +370,7 @@ namespace LarpLauncher
         public static StatsData Refresh(string inst, string launcherLog, bool write, Session last, Func<int> modsUsed, bool ignoreGame = false)
         {
             var d = new StatsData();
-            bool gameOpen = !ignoreGame && Core.LarpRunning();
+            bool gameOpen = !ignoreGame && Core.EngineRunning();
             if (write)
             {
                 Directory.CreateDirectory(Dir(inst));

@@ -29,8 +29,10 @@ namespace LarpLauncher
         bool busy, playing, restarting;
         DateTime lastCheck = DateTime.MinValue;
         Release latestKnown;
-        string declinedTag = "";       // versión de LarpCity que el usuario ha dejado «para luego» mientras el launcher siga abierto
-        int nvHeap = -2;                 // -2 sin comprobar, -1 no se sabe, 0 sin poner, MB si está
+        string declinedTag = "";       // versión de VODKA que el usuario ha dejado «para luego» mientras el launcher siga abierto
+        int nvState = -2;                // perfil de NVIDIA para vodka.exe: -2 sin comprobar, -1 no se sabe, 0 falta, 1 puesto
+        long leftoverBytes = -1;         // lo que ocupan los restos de LarpCity (-1: sin calcular)
+        bool leftoverSizing;
         Core.Launch launch;
         bool killedByUser;
         Analysis.SessionParser live;
@@ -42,7 +44,7 @@ namespace LarpLauncher
         Grid root;
         ContentControl host;
         readonly Dictionary<string, RadioButton> nav = new Dictionary<string, RadioButton>();
-        TextBlock sideLarp, statusText;
+        TextBlock sideEngine, statusText;
         ProgressBar statusBar;
         Border statusStrip;
         string page = "";
@@ -95,8 +97,8 @@ namespace LarpLauncher
             side.Children.Add(brand);
 
             var foot = new StackPanel { Margin = new Thickness(22, 0, 16, 20) };
-            sideLarp = Gui.T("", "Small", 12);
-            foot.Children.Add(sideLarp);
+            sideEngine = Gui.T("", "Small", 12);
+            foot.Children.Add(sideEngine);
             foot.Children.Add(Gui.Gap(Gui.T("Rampa v" + Core.OwnVersion, "Small", 12), 0, 2, 0, 0));
             ((TextBlock)foot.Children[1]).Foreground = Gui.B("Dim");
             DockPanel.SetDock(foot, Dock.Bottom);
@@ -191,7 +193,7 @@ namespace LarpLauncher
         void RefreshSide()
         {
             string tag = Core.InstalledTag(cfg.InstallDir);
-            sideLarp.Text = tag == "" ? "LarpCity sin instalar" : "LarpCity " + tag;
+            sideEngine.Text = tag == "" ? "VODKA sin instalar" : "VODKA " + tag;
         }
 
         // ---------- registro y estado ----------
@@ -243,6 +245,23 @@ namespace LarpLauncher
             if (await UpdateSelf()) return;
             string inst = cfg.InstallDir;
             _ = Task.Run(() => { hw.Slow(inst); }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { verdict = Analysis.Recommend(hw); if (page == "rendimiento") ShowPage(page); })));
+
+            // Venía de LarpCity: sus partidas, estadísticas y mods pasan a la carpeta nueva y se instala VODKA.
+            bool fromLarp = inst != "" && Core.NeedsMigration(inst);
+            if (fromLarp)
+            {
+                var problems = Core.MigrateFromLarp(inst);
+                if (problems.Count > 0) Info("No he podido pasarlo todo a la carpeta nueva", string.Join("\n\n", problems) + "\n\nNo he borrado nada. Lo intento otra vez la próxima vez que abras Rampa.");
+            }
+            if (inst != "" && cfg.GameDir != "" && !Core.IsInstalled(inst) && Directory.Exists(Core.OldDir(inst)))
+            {
+                ShowPage("setup");
+                if (Confirm("Rampa ahora usa VODKA", "Rampa ya no usa LarpCity: ahora arranca el juego con VODKA (github.com/" + Core.Repo + ").\n\n"
+                    + "Tus partidas, estadísticas y mods ya están en la carpeta nueva (" + Core.HomeDir(inst) + "). Falta descargar VODKA y sus componentes (DLSS, FSR, XeSS…): unos minutos.\n\n"
+                    + "La primera vez que juegues, VODKA vuelve a preparar los gráficos (la caché de LarpCity no le vale).", "Instalar VODKA", "Ahora no"))
+                    await DoSetup(inst, cfg.GameDir);
+                return;
+            }
             if (cfg.InstallDir != "" && Core.IsInstalled(cfg.InstallDir) && cfg.GameDir != "")
             {
                 PrepareSaves();
@@ -251,6 +270,7 @@ namespace LarpLauncher
                 _ = RefreshStats();
                 if (cfg.AutoUpdate) await CheckUpdates(true, false);
                 await RefreshNvidia();
+                await OfferLeftovers();
             }
             else ShowPage("setup");
         }
@@ -336,24 +356,22 @@ namespace LarpLauncher
             SetBusy(true);
             try
             {
+                await Task.Run(() => Core.MigrateFromLarp(inst));
                 if (firstTime)
                 {
-                    Status("Buscando la última versión en GitHub", -1);
-                    string flavor = Core.Flavor(hw.Gpu);
-                    var rel = await Task.Run(() => Core.FindRelease(flavor, cfg.Channel));
-                    Core.Log("Versión elegida: " + rel.Tag + " (" + rel.AssetName + ")");
-                    await Task.Run(() => Core.Install(rel, inst, Status, false));
+                    Status("Buscando la última versión de VODKA en GitHub", -1);
+                    var rel = await Task.Run(() => Core.FindRelease());
+                    Core.Log("Versión elegida: VODKA " + rel.Tag);
+                    await Task.Run(() => Core.Install(rel, inst, Status));
                     latestKnown = rel;
                     lastCheck = DateTime.Now;
                 }
-                Core.WriteGameDir(inst, cfg.GameDir);
-                if (hw.Gpus.Count > 1) Core.SetHighPerformanceGpu(Core.LarpExe(inst));
+                if (hw.Gpus.Count > 1) Core.SetHighPerformanceGpu(Core.EngineExe(inst));
                 if (cfg.Profile == "")
                 {
                     var p = Profiles.Find(verdict.ProfileId);
                     Profiles.Apply(p, new SettingsStore(cfg), hw, cfg);
                 }
-                ApplyOptions();
             }
             catch (Exception ex)
             {
@@ -366,42 +384,80 @@ namespace LarpLauncher
             PrepareSaves();
             ShowPage("inicio");
             await RefreshNvidia();
-            if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvHeap == 0) await FixNvidia(false);
+            if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvState == 0) await FixNvidia(false);
+            if (!Core.HasVcRuntime()) AskVcRuntime();
             if (firstTime && Profiles.Find(cfg.Profile) != null)
                 Info("Todo listo", "He puesto los gráficos en el perfil " + Profiles.Find(cfg.Profile).Name + ", el que mejor le va a tu PC. Puedes cambiarlo en Gráficos.\n\nDespués de jugar, en Rendimiento te digo si conviene subir o bajar algo.");
+            await OfferLeftovers();
         }
 
-        void ApplyOptions()
+        // vodka.exe necesita Visual C++ 2015-2022 (LarpCity lo traía dentro; VODKA no).
+        bool AskVcRuntime()
         {
-            string mem = cfg.Memory == "auto" ? Analysis.AutoMemory(hw) : cfg.Memory;
-            var d = new Dictionary<string, string> { { "frame_rate", cfg.FrameRate }, { "stream_budget", mem } };
-            try { Core.SetOptions(cfg.InstallDir, d); }
-            catch (Exception e) { Core.Log("No pude guardar options.ini: " + e.Message); }
+            if (Confirm("Falta un componente de Windows", "VODKA necesita «Visual C++ 2015-2022 x64» de Microsoft y no lo tienes. Sin él, el juego no arranca.\n\n"
+                + "Te abro la descarga oficial de Microsoft: ábrela, pulsa Instalar y vuelve.", "Descargarlo", "Ahora no"))
+                OpenUrl(Core.VcRuntimeUrl);
+            return Core.HasVcRuntime();
+        }
+
+        // Una sola vez tras pasar a VODKA: lo que dejó LarpCity y ya no sirve.
+        async Task OfferLeftovers()
+        {
+            if (cfg.LeftoversOffered || !Core.IsInstalled(cfg.InstallDir) || Core.Leftovers(cfg.InstallDir).Count == 0) return;
+            cfg.LeftoversOffered = true; cfg.Save();
+            await CleanLeftovers(true);
+        }
+
+        // Borrar lo que dejó LarpCity (el programa, su caché de gráficos, registros, scripts y descargas).
+        async Task CleanLeftovers(bool offered)
+        {
+            if (busy) return;
+            string inst = cfg.InstallDir;
+            var dirs = Core.Leftovers(inst);
+            if (dirs.Count == 0) { if (!offered) Info("No queda nada de LarpCity", "Ya está todo limpio."); return; }
+            Status("Mirando cuánto ocupa lo que dejó LarpCity", -1);
+            leftoverBytes = await Task.Run(() => Core.TreeBytes(dirs));
+            Status("", 0);
+            bool userLeft = Core.NeedsMigration(inst);
+            string text = "LarpCity dejó " + Analysis.SizeText(leftoverBytes) + " que VODKA no usa: el programa, su caché de gráficos (VODKA prepara la suya), registros y scripts.\n\n"
+                + string.Join("\n", dirs) + "\n\n"
+                + (userLeft ? "Tus partidas que aún están en " + Core.OldDir(inst) + " no se tocan." : "Tus partidas, estadísticas y mods ya están en " + Core.HomeDir(inst) + " y no se tocan.");
+            if (!Confirm(offered ? "Restos de LarpCity" : "Borrar los restos de LarpCity", text, "Borrar", offered ? "Ahora no (en Ajustes)" : "Cancelar")) { if (page == "ajustes") ShowPage(page); return; }
+            SetBusy(true);
+            try
+            {
+                await Task.Run(() => Core.DeleteLeftovers(inst, Status));
+                Core.Log("Restos de LarpCity borrados: " + Analysis.SizeText(leftoverBytes) + " libres.");
+                Info("Hecho", "He borrado lo que dejó LarpCity. Tienes " + Analysis.SizeText(leftoverBytes) + " más libres.");
+                leftoverBytes = 0;
+            }
+            catch (Exception e) { Core.Log("Restos de LarpCity: " + e.Message); Info("No he podido borrarlo todo", e.Message); leftoverBytes = -1; }
+            finally { SetBusy(false); if (page == "ajustes") ShowPage(page); }
         }
 
         // ---------- NVIDIA ----------
+        // El perfil del driver de NVIDIA para vodka.exe (vodka.exe nvprofile): sin él, el juego puede cerrarse con 0x887A0005.
         async Task RefreshNvidia()
         {
             if (hw.Gpu == null || hw.Gpu.Vendor != "nvidia" || !Core.IsInstalled(cfg.InstallDir)) return;
-            string exe = Core.LarpExe(cfg.InstallDir);
-            nvHeap = await Task.Run(() => Core.NvHeapMb(exe));
-            if (nvHeap >= 0) Core.Log("Ajuste NVIDIA (shader heap): " + (nvHeap == 0 ? "sin poner (512 MB del driver)" : nvHeap + " MB"));
+            string inst = cfg.InstallDir;
+            nvState = await Task.Run(() => Core.NvProfileState(inst));
+            if (nvState >= 0) Core.Log("Ajuste NVIDIA (perfil de vodka.exe): " + (nvState == 1 ? "puesto" : "falta"));
             if (page == "inicio" || page == "ajustes") ShowPage(page);
         }
 
         async Task FixNvidia(bool fromButton)
         {
-            int mb = Core.NvTargetMb(hw.Gpu);
             if (!Confirm("Ajuste de NVIDIA", "Las gráficas NVIDIA necesitan un ajuste del driver, una sola vez, para que el juego no se cierre con el error 0x887A0005.\n\n"
-                + "Windows te va a pedir permiso de administrador: pulsa «Sí». (" + mb + " MB)", "Hacer el ajuste")) return;
-            string exe = Core.LarpExe(cfg.InstallDir);
-            int? code;
-            try { code = await Task.Run(() => Core.RunElevated(exe, "nv-profile --mb " + mb)); }
+                + "Lo hace el propio VODKA. Windows te va a pedir permiso de administrador: pulsa «Sí».", "Hacer el ajuste")) return;
+            string inst = cfg.InstallDir;
+            bool? done;
+            try { done = await Task.Run(() => Core.FixNvProfile(inst)); }
             catch (Exception e) { Info("No se ha podido hacer el ajuste", e.Message); return; }
-            if (code == null) { Core.Log("Ajuste NVIDIA cancelado."); if (fromButton) Info("Cancelado", "Puedes hacerlo luego desde Inicio o Ajustes."); return; }
+            if (done == null) { Core.Log("Ajuste NVIDIA cancelado."); if (fromButton) Info("Cancelado", "Puedes hacerlo luego desde Inicio o Ajustes."); return; }
             await RefreshNvidia();
-            if (nvHeap >= 1024) Info("Ajuste hecho", "El driver de NVIDIA ya tiene el ajuste (" + nvHeap + " MB).");
-            else Info("El ajuste no se ha guardado", "Código " + code + ". Prueba otra vez o actualiza el driver de NVIDIA.");
+            if (done == true && nvState != 0) Info("Ajuste hecho", "El driver de NVIDIA ya tiene el ajuste para VODKA.");
+            else Info("El ajuste no se ha guardado", "Prueba otra vez o actualiza el driver de NVIDIA.");
         }
 
         async Task EnableHags()
@@ -425,9 +481,8 @@ namespace LarpLauncher
             SetBusy(true);
             try
             {
-                Status("Buscando actualizaciones de LarpCity", -1);
-                string flavor = Core.Flavor(hw.Gpu);
-                var rel = await Task.Run(() => Core.FindRelease(flavor, cfg.Channel));
+                Status("Buscando actualizaciones de VODKA", -1);
+                var rel = await Task.Run(() => Core.FindRelease());
                 lastCheck = DateTime.Now;
                 string have = Core.InstalledTag(cfg.InstallDir);
 
@@ -445,11 +500,11 @@ namespace LarpLauncher
                 }
 
                 latestKnown = rel;
-                if (rel.Tag == have) { if (manual) Info("Estás al día", "Tienes la última versión de LarpCity, la " + have + "."); return false; }
-                if (Core.LarpRunning()) { Core.Log("Hay una versión nueva, la " + rel.Tag + ". Se instala cuando cierres el juego."); return false; }
+                if (rel.Tag == have) { if (manual) Info("Estás al día", "Tienes la última versión de VODKA, la " + have + "."); return false; }
+                if (Core.EngineRunning()) { Core.Log("Hay una versión nueva, la " + rel.Tag + ". Se instala cuando cierres el juego."); return false; }
 
-                var impact = Core.CacheImpactFrom(rel.Notes, have);
-                string what = "LarpCity " + rel.Tag + (rel.Pre ? ", " + ReleaseKind(rel.Tag) : "") + ". Tienes " + (have == "" ? "una versión desconocida" : "la " + have) + ".\n\n"
+                var impact = Core.UpdateImpact(have, rel.Tag);
+                string what = "VODKA " + rel.Tag + ". Tienes " + (have == "" ? "una versión a medio instalar" : "la " + have) + ".\n\n"
                     + ImpactText(impact) + "\n\nTus partidas y ajustes no se tocan. Si te va peor, en Ajustes puedes volver a la " + (have == "" ? "anterior" : have) + ".";
                 if (manual)
                 {
@@ -469,15 +524,13 @@ namespace LarpLauncher
 
                 Core.Log("Actualizando de " + (have == "" ? "?" : have) + " a " + rel.Tag + " (gráficos: " + impact + ")");
                 string inst = cfg.InstallDir;
-                await Task.Run(() => Core.Install(rel, inst, Status, false));
+                await Task.Run(() => Core.Install(rel, inst, Status));
                 if (have != "" && have != rel.Tag) { cfg.PrevTag = have; cfg.Save(); }
-                Core.WriteGameDir(inst, cfg.GameDir);
-                ApplyOptions();
                 RefreshSide();
                 if (impact == ShaderImpact.Rebuild)
-                    Info("LarpCity actualizado a la " + rel.Tag, "Esta versión vuelve a preparar los gráficos: la próxima vez tardará en arrancar, como la primera. Es normal; el launcher te enseña el progreso.");
-                else if (!silent || manual) Info("LarpCity actualizado", "Ya tienes la " + rel.Tag + "." + (impact == ShaderImpact.None ? " No hace falta volver a preparar los gráficos." : ""));
-                else Core.Log("LarpCity actualizado a la " + rel.Tag + " sin volver a preparar los gráficos.");
+                    Info("VODKA actualizado a la " + rel.Tag, "Esta versión vuelve a preparar parte de los gráficos: la próxima vez tardará más en arrancar. Es normal; el launcher te enseña el progreso.");
+                else if (!silent || manual) Info("VODKA actualizado", "Ya tienes la " + rel.Tag + "." + (impact == ShaderImpact.None ? " No hace falta volver a preparar los gráficos." : ""));
+                else Core.Log("VODKA actualizado a la " + rel.Tag + " sin volver a preparar los gráficos.");
                 return true;
             }
             catch (Exception ex)
@@ -497,37 +550,28 @@ namespace LarpLauncher
         {
             switch (impact)
             {
-                case ShaderImpact.None: return "No vuelve a preparar los gráficos: el primer arranque solo tarda un poco más.";
-                case ShaderImpact.Rebuild: return "Vuelve a preparar los gráficos: el primer arranque tardará, como la primera vez.";
+                case ShaderImpact.None: return "Según sus notas, no vuelve a preparar los gráficos.";
+                case ShaderImpact.Rebuild: return "Según sus notas, vuelve a preparar parte de los gráficos: el primer arranque tardará más.";
                 default: return "Sus notas no dicen si vuelve a preparar los gráficos: puede que el primer arranque tarde.";
             }
         }
 
-        static string ReleaseKind(string tag)
-        {
-            return System.Text.RegularExpressions.Regex.IsMatch(tag, @"rc\.?\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "candidata (casi lista, con arreglos)"
-                : Core.IsDiagnosticBuild(tag) ? "build de diagnóstico" : "versión de arreglos";
-        }
-
-        // Volver a la versión de LarpCity que había antes de la última actualización.
+        // Volver a la versión de VODKA que había antes de la última actualización.
         async Task RollBack()
         {
             string have = Core.InstalledTag(cfg.InstallDir), prev = cfg.PrevTag;
             if (busy || prev == "" || prev == have) return;
-            if (playing || Core.LarpRunning()) { Info("El juego está abierto", "Ciérralo antes de cambiar de versión."); return; }
-            if (!Confirm("Volver a la " + prev, "Vuelvo a poner LarpCity " + prev + ". La " + have + " no se volverá a instalar sola hasta que salga una más nueva.\n\n"
-                + "Tus partidas y ajustes no se tocan. Puede que el primer arranque tarde más mientras se ajustan los gráficos.", "Volver a la " + prev, "Cancelar")) return;
+            if (playing || Core.EngineRunning()) { Info("El juego está abierto", "Ciérralo antes de cambiar de versión."); return; }
+            if (!Confirm("Volver a la " + prev, "Vuelvo a poner VODKA " + prev + ". La " + have + " no se volverá a instalar sola hasta que salga una más nueva.\n\n"
+                + "Tus partidas y ajustes no se tocan. " + ImpactText(Core.UpdateImpact(have, prev)), "Volver a la " + prev, "Cancelar")) return;
             SetBusy(true);
             try
             {
                 Status("Buscando la " + prev + " en GitHub", -1);
-                string flavor = Core.Flavor(hw.Gpu);
-                var rel = await Task.Run(() => Core.FindReleaseByTag(prev, flavor));
-                if (rel == null) throw new Exception("La " + prev + " ya no está en GitHub para tu gráfica.");
+                var rel = await Task.Run(() => Core.FindReleaseByTag(prev));
+                if (rel == null) throw new Exception("La " + prev + " ya no está en GitHub.");
                 string inst = cfg.InstallDir;
-                await Task.Run(() => Core.Install(rel, inst, Status, false));
-                Core.WriteGameDir(inst, cfg.GameDir);
-                ApplyOptions();
+                await Task.Run(() => Core.Install(rel, inst, Status));
                 cfg.SkipTag = have; cfg.PrevTag = ""; cfg.Save();
                 latestKnown = null;
                 Core.Log("Vuelta atrás: de " + have + " a " + prev + ". La " + have + " no se reinstala hasta que salga una más nueva.");
@@ -546,6 +590,27 @@ namespace LarpLauncher
             }
         }
 
+        // Volver a poner la versión que hay (por si falta o se ha estropeado algún archivo). No toca partidas ni gráficos ya preparados.
+        async Task RepairEngine()
+        {
+            if (busy) return;
+            if (playing || Core.EngineRunning()) { Info("El juego está abierto", "Ciérralo antes de reparar VODKA."); return; }
+            string have = Core.InstalledTag(cfg.InstallDir);
+            SetBusy(true);
+            try
+            {
+                Status("Buscando VODKA " + (have == "" ? "" : have + " ") + "en GitHub", -1);
+                var rel = have == "" ? await Task.Run(() => Core.FindRelease()) : await Task.Run(() => Core.FindReleaseByTag(have));
+                if (rel == null) throw new Exception("La " + have + " ya no está en GitHub. Pulsa «Buscar ahora» para poner la última.");
+                string inst = cfg.InstallDir;
+                await Task.Run(() => Core.Install(rel, inst, Status));
+                RefreshSide();
+                Info("VODKA reparado", "He vuelto a poner VODKA " + rel.Tag + " y sus componentes. Tus partidas y gráficos ya preparados siguen igual.");
+            }
+            catch (Exception ex) { Core.Log("No se pudo reparar VODKA: " + ex.Message); Info("No se ha podido reparar", ex.Message); }
+            finally { SetBusy(false); if (page == "inicio" || page == "ajustes") ShowPage(page); }
+        }
+
         // Quitar el «no la vuelvas a poner» de una versión de la que se volvió atrás, e instalarla.
         async Task RetrySkipped()
         {
@@ -560,7 +625,7 @@ namespace LarpLauncher
         {
             if (busy && !playing) return;
             if (playing) { StopGame(); return; }
-            if (Core.LarpRunning()) { Info("El juego ya está abierto", "Búscalo en la barra de tareas."); return; }
+            if (Core.EngineRunning()) { Info("El juego ya está abierto", "Búscalo en la barra de tareas."); return; }
             if (!File.Exists(System.IO.Path.Combine(cfg.GameDir, Core.GameExe)))
             {
                 Info("No encuentro el juego", cfg.GameDir + "\n\nEn Ajustes, pulsa «Cambiar carpetas» y elige la carpeta del juego.");
@@ -568,23 +633,20 @@ namespace LarpLauncher
             }
             if (!Core.IsInstalled(cfg.InstallDir)) { ShowPage("setup"); return; }
             if (hw.Gpu != null && !hw.Class.Supported
-                && !Confirm("Tu gráfica no es compatible", "Tu " + hw.Gpu.Name + " no sirve para LarpCity: " + hw.Class.Why + ".\n\nPuedes probar igualmente, pero lo normal es que no arranque.", "Probar igualmente", "Cancelar")) return;
+                && !Confirm("Tu gráfica no es compatible", "Tu " + hw.Gpu.Name + " no sirve para VODKA: " + hw.Class.Why + ".\n\nPuedes probar igualmente, pero lo normal es que no arranque.", "Probar igualmente", "Cancelar")) return;
+            if (!Core.HasVcRuntime() && !AskVcRuntime()) return;
 
             if (cfg.AutoUpdate && (DateTime.Now - lastCheck).TotalMinutes > 30) await CheckUpdates(true, false);
 
             string inst = cfg.InstallDir;
-            string larp = Core.LarpDir(inst);
-            try { Core.WriteGameDir(inst, cfg.GameDir); ApplyOptions(); }
-            catch (Exception e) { Info("No he podido preparar la configuración", e.Message); return; }
-
-            if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvHeap == 0) await FixNvidia(false);
+            if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvState == 0) await FixNvidia(false);
 
             string setId = cfg.SaveSet;
             try { await Task.Run(() => Saves.Activate(inst, setId)); }
             catch (Exception e)
             {
                 Core.Log("Partidas: " + e.Message);
-                Info("No he podido poner la partida elegida", e.Message + "\n\nNo se ha tocado nada. Hay copia de seguridad en Larp\\partidas\\_copias.");
+                Info("No he podido poner la partida elegida", e.Message + "\n\nNo se ha tocado nada. Hay copia de seguridad en Rampa\\partidas\\_copias.");
                 return;
             }
 
@@ -606,7 +668,8 @@ namespace LarpLauncher
                 if (!Confirm("No he podido preparar los mods", e.Message, "Jugar sin tocar los mods", "Cancelar")) return;
             }
 
-            bool firstBuild = !Directory.Exists(System.IO.Path.Combine(larp, @"cache\pipelines"));
+            string cache = Core.CacheDir(inst);
+            bool firstBuild = !Directory.Exists(cache) || !Directory.EnumerateFileSystemEntries(cache).Any();
             if (firstBuild)
                 Info("La primera vez tarda", "El juego prepara los gráficos antes de dejarte jugar: entre 10 y 60 minutos según el PC. Aquí verás el progreso.\n\n"
                     + "Mientras tanto el teclado y el mando no responden: es normal. Si lo cierras a medias no se pierde lo ya preparado.\n\nCuando termine, pulsa Intro (o A en el mando) en la pantalla gris.");
@@ -615,10 +678,9 @@ namespace LarpLauncher
             var extras = new Dictionary<string, string>(cfg.Env);
             Core.Log("Arrancando como Xbox Series " + (seriesS ? "S" : "X"));
             DateTime started = DateTime.Now;
-            try { launch = await Task.Run(() => Core.StartGame(inst, seriesS, cfg.Intro, extras)); }
+            string game = cfg.GameDir, fps = cfg.FrameRate, mem = cfg.Memory == "auto" ? Analysis.AutoMemory(hw) : cfg.Memory;
+            try { launch = await Task.Run(() => Core.StartGame(inst, game, seriesS, cfg.Intro, fps, mem, extras)); }
             catch (Exception ex) { Info("No se ha podido arrancar", ex.Message); return; }
-            if (!launch.Direct && extras.Count > 0)
-                Info("Opciones avanzadas sin aplicar", "Esta versión de LarpCity arranca de una forma que el launcher todavía no sabe reproducir, así que he usado su script tal cual. Las opciones de Gráficos que se aplican al arrancar con variables (Avanzado, ventana, reserva de texturas) no se han puesto esta vez.");
 
             killedByUser = false;
             playing = true;
@@ -649,7 +711,7 @@ namespace LarpLauncher
             cfg.LastExitAt = DateTime.Now.ToString("s");
             cfg.Save();
             try { await Task.Run(() => Saves.SyncBack(inst)); }
-            catch (Exception e) { Core.Log("Partidas: no pude copiar el progreso a su partida: " + e.Message + " (sigue en Larp\\data)"); }
+            catch (Exception e) { Core.Log("Partidas: no pude copiar el progreso a su partida: " + e.Message + " (sigue en Rampa\\data)"); }
             LoadLastSession();
             RecordPlay(started, code, setId);
             var newTrophies = (await RefreshStats() ?? new StatsData()).NewlyUnlocked;
@@ -693,7 +755,7 @@ namespace LarpLauncher
         {
             if (!Confirm("Cerrar el juego", "Lo que no hayas guardado se pierde. Lo normal es salir desde el menú del juego.\n\nSi está preparando los gráficos, lo ya preparado se queda.", "Cerrar el juego", "Seguir jugando")) return;
             killedByUser = true;
-            foreach (var p in Core.LarpProcesses()) { try { p.Kill(); } catch { } }
+            foreach (var p in Core.EngineProcesses()) { try { p.Kill(); } catch { } }
         }
 
         // ---------- partidas ----------
@@ -703,7 +765,7 @@ namespace LarpLauncher
             if (!Core.IsInstalled(inst)) return;
             try
             {
-                if (!Core.LarpRunning()) Saves.SyncBack(inst);
+                if (!Core.EngineRunning()) Saves.SyncBack(inst);
                 Saves.EnsureLibrary(inst);
             }
             catch (Exception e) { Core.Log("Partidas: " + e.Message); }
@@ -726,37 +788,50 @@ namespace LarpLauncher
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception e) { Info("No se ha podido abrir", e.Message); }
         }
 
+        // Un .zip con lo que hace falta para pedir ayuda: el registro del juego, el del launcher y los ajustes (sin partidas).
         async Task ZipLogs()
         {
-            string exe = Core.LarpExe(cfg.InstallDir);
-            if (!File.Exists(exe)) return;
-            string larp = Core.LarpDir(cfg.InstallDir);
+            string inst = cfg.InstallDir, logs = Core.LogsDir(inst);
             Status("Creando el informe de errores", -1);
-            string output = await Task.Run(() =>
+            string zip = System.IO.Path.Combine(logs, "informe-" + DateTime.Now.ToString("yyyy-MM-dd-HHmm") + ".zip");
+            string error = await Task.Run(() =>
             {
                 try
                 {
-                    var psi = new ProcessStartInfo(exe, "zip-logs");
-                    psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = larp;
-                    psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-                    psi.EnvironmentVariables["LARP_CACHE_DIR"] = System.IO.Path.Combine(larp, "cache");
-                    psi.EnvironmentVariables["LARP_DATA_DIR"] = System.IO.Path.Combine(larp, "data");
-                    using (var p = Process.Start(psi))
+                    Directory.CreateDirectory(logs);
+                    var files = new List<KeyValuePair<string, string>>
                     {
-                        var err = p.StandardError.ReadToEndAsync();
-                        string o = p.StandardOutput.ReadToEnd();
-                        p.WaitForExit(60000);
-                        return (o + err.Result).Trim();
+                        new KeyValuePair<string, string>(System.IO.Path.Combine(logs, "play.log"), "play.log"),
+                        new KeyValuePair<string, string>(logFile, "LarpLauncher.log"),
+                        new KeyValuePair<string, string>(System.IO.Path.Combine(Core.DataDir(inst), Saves.TitleId, "settings.ini"), "settings.ini"),
+                    };
+                    var hwText = new StringBuilder();
+                    hwText.AppendLine("Rampa " + Core.OwnVersion + ", VODKA " + Core.InstalledTag(inst));
+                    foreach (var g in hw.Gpus) hwText.AppendLine("Gráfica: " + g.Name + " (" + g.VramText + ", driver " + g.DriverText + ")");
+                    hwText.AppendLine("Procesador: " + hw.CpuName + ", RAM " + Analysis.Gb(hw.RamGb));
+                    hwText.AppendLine("Consola: Series " + (cfg.Console == "x" ? "X" : "S") + ", " + cfg.FrameRate + " fps, memoria " + cfg.Memory);
+                    using (var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+                    {
+                        foreach (var f in files)
+                        {
+                            if (!File.Exists(f.Key)) continue;
+                            var e = z.CreateEntry(f.Value);
+                            using (var src = new FileStream(f.Key, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            using (var dst = e.Open()) src.CopyTo(dst);
+                        }
+                        using (var w = new StreamWriter(z.CreateEntry("pc.txt").Open(), new UTF8Encoding(false))) w.Write(hwText.ToString());
                     }
+                    return null;
                 }
-                catch (Exception e) { return "ERROR: " + e.Message; }
+                catch (Exception e) { return e.Message; }
             });
-            Core.Log(output);
             Status("", 0);
-            Info("Informe creado", "He creado un .zip con los registros en la carpeta «logs». Te la abro ahora.\n\n"
-                + "Antes de compartirlo, mira que no haya datos personales. Se puede adjuntar en github.com/larpcity/larp/issues\n\n"
-                + "Di qué gráfica, driver, procesador y RAM tienes, y si usas Series S o X.");
-            OpenFolder(System.IO.Path.Combine(larp, "logs"));
+            if (error != null) { Info("No he podido crear el informe", error); return; }
+            Core.Log("Informe de errores: " + zip);
+            Info("Informe creado", "He creado " + System.IO.Path.GetFileName(zip) + " en la carpeta «logs». Te la abro ahora.\n\n"
+                + "Lleva el registro del juego y del launcher, los ajustes gráficos y qué PC tienes; no lleva partidas. Antes de compartirlo, mira que no haya datos personales. "
+                + "Se puede adjuntar en " + Core.EngineIssues);
+            OpenFolder(logs);
         }
     }
 }

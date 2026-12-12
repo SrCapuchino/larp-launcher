@@ -1,5 +1,5 @@
-RAMPA  (lanzador no oficial para LarpCity)
-===========================================
+RAMPA  (lanzador no oficial para VODKA)
+========================================
 
 No hay que instalar nada. Este programa es portable: ponlo en la carpeta
 que quieras (por ejemplo D:\Juegos\Rampa) y ábrelo.
@@ -12,11 +12,14 @@ LA PRIMERA VEZ
 2. Paso 1: elige dónde instalar (por defecto, esta misma carpeta).
 3. Paso 2: elige la carpeta de tu juego. Vale una carpeta de más arriba:
    el launcher busca el juego dentro.
-4. Pulsa «Instalar». Descarga LarpCity (unos 130 MB) desde su página
-   oficial (https://github.com/larpcity/larp/releases) y deja los
-   gráficos en el perfil que mejor va con tu PC.
-5. Con una tarjeta NVIDIA te pedirá permiso de administrador una vez para
-   un ajuste del driver. Pulsa «Sí».
+4. Pulsa «Instalar». Descarga VODKA desde su página
+   (https://github.com/skuza-oss/vodka/releases) y sus componentes
+   (DLSS, FSR, XeSS, Direct3D) de sus autores, y deja los gráficos en el
+   perfil que mejor va con tu PC.
+   VODKA solo funciona con gráficas NVIDIA RTX. Necesita «Visual C++
+   2015-2022 x64» de Microsoft: si no lo tienes, el launcher te lo dice.
+5. Te pedirá permiso de administrador una vez para un ajuste del driver
+   de NVIDIA. Pulsa «Sí».
 6. Pulsa «Jugar».
    La primera partida tarda 10-60 minutos en preparar los gráficos; el
    launcher enseña el progreso abajo. Si lo cierras a medias no se pierde
@@ -25,11 +28,15 @@ LA PRIMERA VEZ
 DESPUÉS
 -------
 - Abre el launcher y pulsa «Jugar». Al abrirlo se actualiza solo (el
-  launcher y LarpCity). Tus partidas, ajustes y caché nunca se borran.
-- Versiones de LarpCity (Ajustes): «Con arreglos» te pone los arreglos
-  en cuanto salen. Si una versión vuelve a preparar los gráficos, te
-  pregunta antes. Si una te va peor, en Ajustes puedes volver a la
-  anterior.
+  launcher y VODKA). Tus partidas, ajustes y caché nunca se borran.
+- VODKA saca versiones muy a menudo. Si una vuelve a preparar los
+  gráficos (o sus notas no lo dicen), te pregunta antes. Si una te va
+  peor, en Ajustes puedes volver a la anterior. «Reparar» vuelve a poner
+  la que tienes si falta algún archivo.
+- ¿Venías de LarpCity? Al abrir esta versión, tus partidas, estadísticas
+  y mods pasan solos a la carpeta Rampa y se instala VODKA. Lo que dejó
+  LarpCity (unos GB: el programa y su caché de gráficos) se borra con un
+  botón; si dices «Ahora no», está en Ajustes, «Restos de LarpCity».
 - Última versión del launcher:
   https://github.com/SrCapuchino/larp-launcher/releases/latest
 - Modo Series S: recomendado si tu gráfica tiene menos de 16 GB.
@@ -56,7 +63,7 @@ ESTADÍSTICAS
 ------------
 Horas jugadas, sesiones, misiones por las que has pasado, las fotos del
 móvil del juego y una vitrina de trofeos del launcher. Las fotos se copian
-a Larp\estadisticas\fotos para que no se pierdan. Los trofeos son del
+a Rampa\estadisticas\fotos para que no se pierdan. Los trofeos son del
 launcher, no de Xbox: los logros de Xbox no se pueden conseguir fuera de
 una consola. El progreso interno del juego (especies, coleccionables, %)
 va cifrado en el guardado y no se puede leer.
@@ -71,10 +78,11 @@ guardado. El launcher sí: en Inicio, pulsa el nombre de la partida para cambiar
   un guardado más antiguo. La original no se toca.
 - «Exportar»: un .zip para pasarle tu partida a otra persona.
 - Al cerrar el juego, el progreso vuelve a su partida. Antes de cada
-  cambio se hace una copia de seguridad en Larp\partidas\_copias.
-- En el juego: F10 ajustes, F9 rendimiento, F7 primera persona.
+  cambio se hace una copia de seguridad en Rampa\partidas\_copias.
+- En el juego: F10 ajustes y controles, F9 rendimiento, F7 primera
+  persona, Alt+Intro pantalla completa.
 - Si el juego se cierra con un error, el launcher te dice qué hacer y
   puede crear un informe de errores.
 
-Tus partidas están en  Larp\partidas  (Partidas > Abrir carpeta).
+Tus partidas están en  Rampa\partidas  (Partidas > Abrir carpeta).
 No contiene ni descarga archivos del juego: necesitas tu propia copia.

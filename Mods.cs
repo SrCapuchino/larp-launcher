@@ -1,7 +1,11 @@
 // Mods: un catálogo (mods/catalog.json en el repo del launcher, con una copia dentro del exe), la descarga de cada
-// mod a Larp\mods\<id>\ comprobando su SHA-256, y su puesta en su sitio (p. ej. bin\winmm.dll) al activarlo.
+// mod a Rampa\mods\<id>\ comprobando su SHA-256, y su puesta en su sitio (p. ej. winmm.dll junto a vodka.exe) al activarlo.
 //
-// Larp\mods\ no lo toca ninguna actualización de LarpCity. Dentro:
+// Las rutas del catálogo empiezan por «bin/» (así eran con LarpCity, y así siguen para que las versiones anteriores del
+// launcher entiendan el mismo catálogo): «bin/» es la carpeta de vodka.exe, Rampa\motor. vodka.exe carga winmm.dll
+// de su carpeta igual que larp.exe, así que un mod que se hace pasar por winmm.dll entra en el juego igual.
+//
+// Rampa\mods\ no lo toca ninguna actualización de VODKA. Dentro:
 //   catalog.json   la última lista descargada
 //   estado.ini     <id> = on | off | retirando, <id>.version = la versión descargada
 //   puestos.txt    los archivos que el launcher ha puesto fuera de mods\ (ruta|sha256): solo esos se quitan
@@ -31,7 +35,7 @@ namespace LarpLauncher
     class ModFileDef
     {
         public string Url { get; set; }
-        public string To { get; set; }          // relativa a la carpeta Larp, con /
+        public string To { get; set; }          // relativa a la carpeta Rampa, con /; «bin/» es la de vodka.exe
         public string Sha256 { get; set; }
         public long Size { get; set; }
         public string Name { get { return To.Replace('\\', '/').Split('/').Last(); } }
@@ -51,7 +55,7 @@ namespace LarpLauncher
         public string Warning { get; set; }
         public string AfterEnable { get; set; }
         public string RemoveSteps { get; set; }
-        public string ConfigFile { get; set; }  // relativo a Larp, con /
+        public string ConfigFile { get; set; }  // como To
         public string LogFile { get; set; }
         public string LogOk { get; set; }       // texto del registro del mod que dice que se cargó bien
         public string OffKey { get; set; }      // clave del ini que lo apaga sin quitarlo
@@ -76,9 +80,17 @@ namespace LarpLauncher
     {
         public static readonly string RemoteUrl = "https://raw.githubusercontent.com/" + Core.SelfRepo + "/main/mods/catalog.json";
 
-        public static string Dir(string inst) { return Path.Combine(Core.LarpDir(inst), "mods"); }
+        public static string Dir(string inst) { return Path.Combine(Core.HomeDir(inst), "mods"); }
         static string ModDir(string inst, ModDef m) { return Path.Combine(Dir(inst), m.Id); }
-        static string Abs(string inst, string rel) { return Path.Combine(Core.LarpDir(inst), rel.Replace('/', '\\')); }
+        static string Abs(string inst, string rel)
+        {
+            string r = rel.Replace('\\', '/');
+            if (r.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)) return Path.Combine(Core.EngineDir(inst), r.Substring(4).Replace('/', '\\'));
+            return Path.Combine(Core.HomeDir(inst), r.Replace('/', '\\'));
+        }
+
+        // Cómo se le enseña una ruta del catálogo al jugador.
+        static string Shown(string rel) { string r = rel.Replace('\\', '/'); return (r.StartsWith("bin/", StringComparison.OrdinalIgnoreCase) ? "motor/" + r.Substring(4) : r).Replace('/', '\\'); }
 
         // ---------- catálogo ----------
         static ModCatalog Parse(string json)
@@ -283,11 +295,11 @@ namespace LarpLauncher
                 string abs = Abs(inst, kv.Key);
                 try
                 {
-                    if (File.Exists(abs) && Core.Sha256Of(abs) == kv.Value) { File.Delete(abs); Core.Log("Mods: quitado " + kv.Key); }
-                    else if (File.Exists(abs)) warn.Add(kv.Key + " ha cambiado desde que lo puso el launcher: lo dejo como está.");
+                    if (File.Exists(abs) && Core.Sha256Of(abs) == kv.Value) { File.Delete(abs); Core.Log("Mods: quitado " + Shown(kv.Key)); }
+                    else if (File.Exists(abs)) warn.Add(Shown(kv.Key) + " ha cambiado desde que lo puso el launcher: lo dejo como está.");
                     placed.Remove(kv.Key);
                 }
-                catch (Exception e) { warn.Add("No he podido quitar " + kv.Key + ": " + e.Message); }
+                catch (Exception e) { warn.Add("No he podido quitar " + Shown(kv.Key) + ": " + e.Message); }
             }
 
             // Poner lo que toca.
@@ -298,21 +310,21 @@ namespace LarpLauncher
                 try
                 {
                     string srcSha = Core.Sha256Of(src);
-                    if (srcSha != f.Sha256 && !(UpdateAvailable(inst, m))) { warn.Add(m.Name + ": su copia en Larp\\mods ha cambiado; vuelve a activarlo para descargarlo de nuevo."); continue; }
+                    if (srcSha != f.Sha256 && !(UpdateAvailable(inst, m))) { warn.Add(m.Name + ": su copia en Rampa\\mods ha cambiado; vuelve a activarlo para descargarlo de nuevo."); continue; }
                     if (File.Exists(abs))
                     {
                         string now = Core.Sha256Of(abs);
                         string mine;
                         bool ours = (placed.TryGetValue(kv.Key, out mine) && mine == now) || now == srcSha;
-                        if (!ours) { warn.Add("Ya hay un " + kv.Key.Replace('/', '\\') + " que no ha puesto el launcher (otro mod). No lo toco, así que " + m.Name + " no se carga. Quita ese archivo para usarlo."); continue; }
+                        if (!ours) { warn.Add("Ya hay un " + Shown(kv.Key) + " que no ha puesto el launcher (otro mod). No lo toco, así que " + m.Name + " no se carga. Quita ese archivo para usarlo."); continue; }
                         if (now == srcSha) { placed[kv.Key] = now; continue; }
                     }
                     Directory.CreateDirectory(Path.GetDirectoryName(abs));
                     File.Copy(src, abs, true);
                     placed[kv.Key] = srcSha;
-                    Core.Log("Mods: puesto " + kv.Key + " (" + m.Name + ")");
+                    Core.Log("Mods: puesto " + Shown(kv.Key) + " (" + m.Name + ")");
                 }
-                catch (Exception e) { warn.Add("No he podido poner " + m.Name + " (" + kv.Key + "): " + e.Message + (e is UnauthorizedAccessException || e is IOException ? " Puede que el antivirus lo esté bloqueando." : "")); }
+                catch (Exception e) { warn.Add("No he podido poner " + m.Name + " (" + Shown(kv.Key) + "): " + e.Message + (e is UnauthorizedAccessException || e is IOException ? " Puede que el antivirus lo esté bloqueando." : "")); }
             }
             WritePlaced(inst, placed);
             return warn;
