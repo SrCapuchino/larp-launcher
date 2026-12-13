@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.2.0")]
 
 namespace LarpLauncher
 {
@@ -822,6 +822,18 @@ namespace LarpLauncher
                 check(Profiles.Res(new Hardware { ScreenW = 2560, ScreenH = 1440 }, 1440) == "2560x1440" && Profiles.Res(new Hardware { ScreenW = 1920, ScreenH = 1200 }, 1440) == "1920x1200"
                     && Profiles.Res(new Hardware { ScreenW = 3440, ScreenH = 1440 }, 1440) == "3440x1440" && Profiles.Res(new Hardware { ScreenW = 5120, ScreenH = 1440 }, 1440) == "2560x1440"
                     && Profiles.Res(new Hardware { ScreenW = 1920, ScreenH = 1080 }, 2160) == "1920x1080", "perfiles: resolución según la pantalla");
+                var h6 = new Hardware { ScreenW = 1920, ScreenH = 1080, Gpu = new Gpu { Name = "NVIDIA GeForce RTX 3050", Vendor = "nvidia", Vram = 6L << 30 } };
+                check(Analysis.Recommend(h6).ProfileId == "patata", "6 GB: se recomienda Patata");
+                var cp = new Config { InstallDir = Path.Combine(dir, "patata"), FilePath = Path.Combine(dir, "patata.ini") };
+                var sp = new SettingsStore(cp);
+                Profiles.Apply(Profiles.Find("patata"), sp, h6, cp);
+                var gp = Core.ReadIni(new SettingsFile(cp.InstallDir).Path);
+                check(cp.Resolution == "1280x720" && gp["texture_detail"] == "2 levels down" && gp["frame_rate"] == "30" && gp["traffic_density"] == "50%"
+                    && Profiles.Current(new SettingsStore(cp), h6).Id == "patata", "Patata: 720p, texturas -2, 30 fps, menos tráfico; se reconoce");
+                Profiles.Apply(Profiles.Find("minimo"), new SettingsStore(cp), h6, cp);
+                gp = Core.ReadIni(new SettingsFile(cp.InstallDir).Path);
+                check(cp.Resolution == "1920x1080" && gp["traffic_density"] == "default" && gp["draw_scale"] == "default" && Profiles.Current(new SettingsStore(cp), h6).Id == "minimo",
+                    "de Patata a Mínimo: vuelven la distancia, el tráfico y la gente");
                 sb.AppendLine("  resumen tras migrar: " + Profiles.Summary(st));
                 check(Profiles.Summary(st).StartsWith("1440p, DLSS en Calidad, Ray Reconstruction") && Profiles.Summary(st).EndsWith("40 fps"), "resumen");
 

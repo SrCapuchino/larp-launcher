@@ -88,7 +88,12 @@ namespace LarpLauncher
             if (g == null) { v.ProfileId = "bajo"; v.Headline = "No he podido ver tu gráfica"; v.Reasons.Add("Uso un perfil prudente hasta que juegues una partida y pueda medirla."); return v; }
             if (!h.Class.Supported) v.Warnings.Add("Tu " + g.Name + " no sirve para VODKA: " + h.Class.Why + ". El juego no arrancará o fallará al entrar en el mundo.");
 
-            if (vram > 0 && vram <= 6.5) { v.ProfileId = "minimo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo hay que ahorrar memoria: Series S, 1080p y texturas dos niveles menos."); }
+            if (vram > 0 && vram <= 6.5)
+            {
+                v.ProfileId = "patata";
+                v.Reasons.Add("Con " + Gb(vram) + " de vídeo no cabe todo: el juego quita y vuelve a poner texturas y modelos, y se ven parpadear. "
+                    + "Patata pide lo mínimo (720p, texturas dos niveles menos, menos tráfico y gente). Si te va sobrado, prueba Mínimo, a 1080p.");
+            }
             else if (vram > 0 && vram <= 8.5) { v.ProfileId = "bajo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo, Series S a 1080p y algo menos de presupuesto de texturas evitan cierres."); }
             else if (vram > 0 && vram <= 12.5) { v.ProfileId = score >= 1.3 || score == 0 ? "equilibrado" : "bajo"; v.Reasons.Add("Con " + Gb(vram) + " de vídeo va bien como Series S; Series X pide 16 GB."); }
             else
@@ -96,7 +101,7 @@ namespace LarpLauncher
                 v.ProfileId = score >= 2.4 ? "ultra" : score >= 1.7 || score == 0 ? "alto" : "equilibrado";
                 v.Reasons.Add("Con " + Gb(vram) + " de vídeo puedes jugar como Series X.");
             }
-            if (score > 0 && score < 0.7 && v.ProfileId != "minimo") { v.ProfileId = "minimo"; v.Reasons.Add("Tu gráfica es de gama de entrada para este juego: mejor 30 fps estables."); }
+            if (score > 0 && score < 0.7 && v.ProfileId != "minimo" && v.ProfileId != "patata") { v.ProfileId = "minimo"; v.Reasons.Add("Tu gráfica es de gama de entrada para este juego: mejor 30 fps estables."); }
             if (h.Class.DlssFrameGen && (v.ProfileId == "equilibrado" || v.ProfileId == "alto" || v.ProfileId == "ultra"))
                 v.Reasons.Add("Tu gráfica tiene generación de fotogramas de DLSS: el perfil la activa (2x).");
             else if (h.Class.Dlss) v.Reasons.Add("Tu gráfica tiene DLSS: el perfil lo usa en modo Rendimiento.");

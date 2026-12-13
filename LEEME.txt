@@ -43,13 +43,16 @@ DESPUÉS
 
 GRÁFICOS Y RENDIMIENTO
 ----------------------
-- «Gráficos»: elige un perfil (Mínimo, Bajo, Equilibrado, Alto, Ultra)
+- «Gráficos»: elige un perfil (Patata, Mínimo, Bajo, Equilibrado,
+  Alto, Ultra)
   o cambia cada ajuste. Se notan la próxima vez que abras el juego.
 - «Rendimiento»: lo que sé de tu PC y el perfil que te recomiendo.
   Después de jugar te dice a cuántos fps fue, cuánta memoria de vídeo
   usó y qué cambiaría, con un botón para aplicarlo.
-- Gráfica de 6 GB o menos: perfil Mínimo (texturas dos niveles menos
-  y el presupuesto de texturas del juego). No bajes el presupuesto:
+- Gráfica de 6 GB o menos: perfil Patata (720p, texturas dos niveles
+  menos, menos tráfico y gente). Se ve peor, pero no parpadea: con poca
+  memoria el juego quita y vuelve a poner texturas y modelos. Si te va
+  sobrado, prueba Mínimo (1080p). No bajes el presupuesto de texturas:
   con poco, el juego se queda esperando texturas y da tirones.
 
 MODS

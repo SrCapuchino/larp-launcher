@@ -370,7 +370,8 @@ namespace LarpLauncher
     {
         // Lo que tocan los perfiles. El resto de ajustes no lo cambia ningún perfil.
         public static readonly string[] Keys = { "consola", "resolution", "frame_rate", "upscaler", "upscaler_mode", "upscaler_sharpening",
-            "ray_reconstruction", "frame_generation", "frame_generator", "memoria", "texture_detail", "LARP_KEPT_MIPS_MB" };
+            "ray_reconstruction", "frame_generation", "frame_generator", "memoria", "texture_detail", "LARP_KEPT_MIPS_MB",
+            "draw_scale", "traffic_density", "crowd_density" };
 
         static int[] Size(string res)
         {
@@ -392,7 +393,8 @@ namespace LarpLauncher
             return best.R;
         }
 
-        static Dictionary<string, string> Make(Hardware h, string console, int maxH, string fps, string mode, string sharpen, bool rr, bool fg, string mem, string tex, string mips)
+        static Dictionary<string, string> Make(Hardware h, string console, int maxH, string fps, string mode, string sharpen, bool rr, bool fg, string mem, string tex, string mips,
+            string draw = "default", string density = "default")
         {
             bool nv = h.Gpu != null && h.Gpu.Vendor == "nvidia" && h.Class.Dlss;
             var d = new Dictionary<string, string>();
@@ -408,6 +410,9 @@ namespace LarpLauncher
             d["memoria"] = mem;
             d["texture_detail"] = tex;
             d["LARP_KEPT_MIPS_MB"] = mips;
+            d["draw_scale"] = draw;
+            d["traffic_density"] = density;
+            d["crowd_density"] = density;
             return d;
         }
 
@@ -415,6 +420,12 @@ namespace LarpLauncher
         {
             // 6 GB: las texturas se bajan dos niveles en origen y el juego conserva su presupuesto. Recortar el presupuesto
             // (como se hacía hasta la v1.5) deja al juego pidiendo texturas que no caben: tirones y texturas borrosas o negras.
+            // Patata: lo menos que pide memoria de vídeo, para que una gráfica de 6 GB no parpadee. Con las texturas dos niveles
+            // menos (el máximo de VODKA) su presión de memoria ya no sube y baja la calidad de las texturas a ratos
+            // (cardmem.rs, band_drop); salida de 720p, sin generación de fotogramas y con menos coches y gente, queda
+            // sitio para los modelos que el juego carga, que son los que desaparecen y vuelven cuando no caben.
+            new Profile { Id = "patata", Name = "Patata", Blurb = "Feo pero estable, para gráficas de 6 GB que parpadean o van a tirones: 720p, 30 fps, texturas dos niveles menos, menos tráfico y gente.",
+                Values = h => Make(h, "s", 720, "30", "quality", "0.4", false, false, "default", "2 levels down", "128", "80%", "50%") },
             new Profile { Id = "minimo", Name = "Mínimo", Blurb = "Para gráficas de 6 GB o justas: 1080p, 30 fps, texturas dos niveles menos.",
                 Values = h => Make(h, "s", 1080, "30", "performance", "0.4", false, false, "default", "2 levels down", "128") },
             new Profile { Id = "bajo", Name = "Bajo", Blurb = "Para gráficas de 8 GB: 1080p, 40 fps y menos memoria de texturas.",
@@ -451,6 +462,7 @@ namespace LarpLauncher
                 case "upscaler_sharpening": return both(new[] { "default", "0.2" });
                 case "upscaler": return both(new[] { "default", h.Gpu != null && h.Gpu.Vendor == "nvidia" && h.Class.Dlss ? "dlss" : "fsr" });
                 case "ray_reconstruction": return both(new[] { "default", "off" });
+                case "draw_scale": case "traffic_density": case "crowd_density": return both(new[] { "default", "100%" });
                 case "LARP_KEPT_MIPS_MB": case "texture_detail": case "frame_generation": case "frame_generator":
                     return both(new[] { "default", "", "full", "off" });
             }
