@@ -468,6 +468,14 @@ namespace LarpLauncher
                     a.Changes.Add(new Change("frame_generator", "dlss"));
                 }
                 if (a.Changes.Count > 0) list.Add(a);
+                else if (get("LARP_RT") == "default")
+                {
+                    // Lo último: los rayos. Se gana mucho en gráficas justas, pero los interiores se ven peor.
+                    a.Detail = string.Format("Media de {0:0} fps {1}, y el resto ya está en lo más bajo. Queda apagar el trazado de rayos (experimental): "
+                        + "da bastantes más fps, pero los interiores se ven peor (luz rara, ventanas que deslumbran). Si no te compensa, vuelve a activarlo en Gráficos, Avanzado.", avg, gpuLoad);
+                    a.Changes.Add(new Change("LARP_RT", "off"));
+                    list.Add(a);
+                }
                 else
                 {
                     // Ya está en lo más bajo que toca el launcher (Series S, 1080p con reescalado Rendimiento, 30 fps).

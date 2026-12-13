@@ -281,6 +281,7 @@ namespace LarpLauncher
         async Task CaptureAll()
         {
             LoadLastSession();
+            try { await Task.Run(() => Core.ListReleases()); } catch { }   // para que Ajustes enseñe las versiones
             foreach (var p in new[] { "inicio", "partidas", "estadisticas", "mods", "graficos", "rendimiento", "ajustes", "setup" })
             {
                 ShowPage(p);
@@ -584,6 +585,47 @@ namespace LarpLauncher
             {
                 Core.Log("No se pudo volver a la " + prev + ": " + ex.Message);
                 Info("No se ha podido volver a la " + prev, ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+                if (page == "inicio" || page == "ajustes") ShowPage(page);
+            }
+        }
+
+        // Poner una versión concreta de VODKA, elegida en Ajustes. Si es anterior a la más reciente, esa más reciente (y las
+        // que haya hasta ella) no se instala sola: como al volver atrás, hasta que salga una más nueva.
+        async Task InstallVersion(string tag)
+        {
+            string have = Core.InstalledTag(cfg.InstallDir);
+            if (busy || tag == have) { if (page == "ajustes") ShowPage(page); return; }
+            if (playing || Core.EngineRunning()) { Info("El juego está abierto", "Ciérralo antes de cambiar de versión."); ShowPage(page); return; }
+            var newest = Core.KnownReleases.Where(r => !r.Pre).OrderByDescending(r => Core.VersionKey(r.Tag), Core.VersionComparer).FirstOrDefault();
+            bool older = newest != null && Core.CompareVersions(tag, newest.Tag) < 0;
+            string text = "Pongo VODKA " + tag + " en lugar de la " + (have == "" ? "que tienes" : have) + ".\n\n"
+                + (older ? "Como no es la más reciente (la " + newest.Tag + "), no se actualizará sola hasta que salga una más nueva. En Ajustes puedes volver a la que quieras.\n\n" : "")
+                + "Tus partidas y ajustes no se tocan. " + ImpactText(Core.UpdateImpact(have, tag));
+            if (!Confirm("Poner la " + tag, text, "Poner la " + tag, "Cancelar")) { ShowPage(page); return; }
+            SetBusy(true);
+            try
+            {
+                Status("Buscando la " + tag + " en GitHub", -1);
+                var rel = await Task.Run(() => Core.FindReleaseByTag(tag));
+                if (rel == null) throw new Exception("La " + tag + " ya no está en GitHub.");
+                string inst = cfg.InstallDir;
+                await Task.Run(() => Core.Install(rel, inst, Status));
+                if (have != "") cfg.PrevTag = have;
+                cfg.SkipTag = older ? newest.Tag : "";
+                cfg.Save();
+                latestKnown = older ? null : rel;
+                Core.Log("Versión elegida a mano: de " + (have == "" ? "?" : have) + " a " + tag + (older ? ". No se actualiza sola hasta que salga una más nueva que la " + newest.Tag + "." : "."));
+                RefreshSide();
+                Info("Ya tienes la " + tag, older ? "No se actualizará sola hasta que salga una versión más nueva que la " + newest.Tag + "." : "Es la más reciente.");
+            }
+            catch (Exception ex)
+            {
+                Core.Log("No se pudo poner la " + tag + ": " + ex.Message);
+                Info("No se ha podido poner la " + tag, ex.Message);
             }
             finally
             {

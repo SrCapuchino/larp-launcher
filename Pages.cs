@@ -550,6 +550,14 @@ namespace LarpLauncher
             return Row(text, Busy(control));
         }
 
+        // « (12 dic)»: cuándo salió, para elegir sin saberse los números.
+        static string ReleaseDate(Release r)
+        {
+            DateTime d;
+            if (!DateTime.TryParse(r.Published, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out d)) return "";
+            return " (" + d.ToString("d MMM", new System.Globalization.CultureInfo("es-ES")).TrimEnd('.') + ")";
+        }
+
         // ================================================================ RENDIMIENTO
         FrameworkElement PerformancePage()
         {
@@ -774,6 +782,26 @@ namespace LarpLauncher
                 u.Children.Add(Row(Gui.V(Gui.T("Volver a la versión anterior", "H3", 14.5),
                     Gui.Gap(Gui.T("Si con la " + tag + " te va peor, vuelve a la " + cfg.PrevTag + ". Tus partidas y ajustes no se tocan.", "Small", 12.5), 0, 3, 0, 0)),
                     Busy(Gui.Btn("Volver a la " + cfg.PrevTag, "Btn", async () => await RollBack()))));
+            }
+            // Cualquier versión reciente, también una anterior si la nueva te va peor.
+            u.Children.Add(Rule());
+            var versionText = Gui.V(Gui.T("Elegir versión", "H3", 14.5), Gui.Gap(Gui.T("Si con una versión te va peor, pon otra. Si eliges una anterior, no se actualiza sola hasta que salga una más nueva que la de ahora. Tus partidas y ajustes no se tocan.", "Small", 12.5), 0, 3, 0, 0));
+            var recent = Core.KnownReleases.Where(r => !r.Pre).OrderByDescending(r => Core.VersionKey(r.Tag), Core.VersionComparer).Take(10).ToList();
+            if (recent.Count == 0)
+                u.Children.Add(Row(versionText, Busy(Gui.Btn("Ver versiones", "Btn", async () =>
+                {
+                    SetBusy(true);
+                    try { Status("Buscando las versiones de VODKA", -1); await System.Threading.Tasks.Task.Run(() => Core.ListReleases()); }
+                    catch (Exception ex) { Info("No he podido ver las versiones", ex.Message); }
+                    finally { SetBusy(false); if (page == "ajustes") ShowPage(page); }
+                }))));
+            else
+            {
+                var vchoices = recent.Select((r, i) => new Choice(r.Tag, r.Tag + ReleaseDate(r) + (r.Tag == tag ? ", la que tienes" : i == 0 ? ", la más reciente" : ""))).ToList();
+                var vpk = new Picker(vchoices) { MinWidth = 260 };
+                vpk.Value = recent.Any(r => r.Tag == tag) ? tag : recent[0].Tag;
+                vpk.Changed += async v => await InstallVersion(v);
+                u.Children.Add(Row(versionText, Busy(vpk)));
             }
             u.Children.Add(Rule());
             u.Children.Add(Row(Gui.V(Gui.T("Reparar VODKA", "H3", 14.5), Gui.Gap(Gui.T("Vuelve a poner esta versión y sus componentes, por si falta o se ha estropeado algún archivo. Las partidas y los gráficos ya preparados no se tocan.", "Small", 12.5), 0, 3, 0, 0)),

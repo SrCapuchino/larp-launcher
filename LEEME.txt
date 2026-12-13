@@ -31,8 +31,10 @@ DESPUÉS
   launcher y VODKA). Tus partidas, ajustes y caché nunca se borran.
 - VODKA saca versiones muy a menudo. Si una vuelve a preparar los
   gráficos (o sus notas no lo dicen), te pregunta antes. Si una te va
-  peor, en Ajustes puedes volver a la anterior. «Reparar» vuelve a poner
-  la que tienes si falta algún archivo.
+  peor, en Ajustes puedes volver a la anterior o elegir otra versión
+  reciente en «Elegir versión» (una anterior no se actualiza sola hasta
+  que salga una más nueva). «Reparar» vuelve a poner la que tienes si
+  falta algún archivo.
 - ¿Venías de LarpCity? Al abrir esta versión, tus partidas, estadísticas
   y mods pasan solos a la carpeta Rampa y se instala VODKA. Lo que dejó
   LarpCity (unos GB: el programa y su caché de gráficos) se borra con un
@@ -57,6 +59,9 @@ GRÁFICOS Y RENDIMIENTO
   poco, el juego se queda esperando texturas y da tirones.
 - Cierra Discord, Steam y el navegador antes de jugar: también usan
   memoria de la gráfica. Con 8 GB o menos, Rampa te dice cuánta.
+- Si aun así no llega: Gráficos, Avanzado, «Trazado de rayos» en
+  Apagado (experimental). Da bastantes más fps en gráficas justas, pero
+  los interiores se ven peor. Y prueba el mod Distancia de dibujado.
 
 MODS
 ----
@@ -69,6 +74,8 @@ la próxima vez que abras el juego (lo pone debajo de «Ajustes del mod»).
   falta la app de Spotify para PC).
 - Radio Deezer: lo mismo con la app de Deezer para PC (en pruebas; no
   va a la vez que Radio Spotify).
+- Distancia de dibujado: mantiene más corta la distancia de detalle (el
+  juego la vuelve a subir sola) para ganar fps en PCs justos. Nuevo.
 Para quitar uno, pulsa «Quitar» y sigue los pasos: algunos dejan cosas
 en la partida si se quitan de golpe.
 

@@ -351,6 +351,9 @@ namespace LarpLauncher
             add(new SettingDef { Key = "LARP_DLSS_PRESET", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Modelo de DLSS",
                 Shown = h => h.Class.Dlss, Help = "Por defecto, K. L y M son modelos más nuevos: alguno puede verse más nítido y costar algo más.",
                 Choices = C("default", "K (por defecto)", "L", "L", "M", "M") });
+            add(new SettingDef { Key = "LARP_RT", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Trazado de rayos",
+                Help = "Apagado, la gráfica se ahorra los rayos (luces, sombras y reflejos) y en las gráficas justas da bastantes más fps. A cambio los interiores se ven peor: luz rara y ventanas que deslumbran. Es experimental: si algo falla, vuelve a Activado.",
+                Choices = C("default", "Activado (por defecto)", "off", "Apagado (experimental)") });
             add(new SettingDef { Key = "LARP_PERF_OVERLAY", Store = Store.Env, Group = Advanced, AtStart = true, Label = "Panel de rendimiento al empezar",
                 Help = "El que sale con F9: fotogramas, tiempos y memoria.",
                 Choices = C("default", "No", "1", "Sí") });

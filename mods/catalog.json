@@ -1,5 +1,5 @@
 {
-  "Version": 4,
+  "Version": 5,
   "Mods": [
     {
       "Id": "mandy-love",
@@ -306,6 +306,70 @@
             {
               "Value": "false",
               "Label": "No"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Id": "distancia",
+      "Name": "Distancia de dibujado",
+      "Author": "Rampa",
+      "Version": "1.0.0",
+      "Summary": "Fija hasta dónde se ven los objetos con detalle, para ganar fps en PCs justos.",
+      "Description": "El juego pisa su propia distancia de detalle al cargar el mundo, así que bajarla con un ajuste no siempre dura. Este mod la mantiene en el valor que elijas mientras juegas: con menos distancia, los objetos lejanos se ven más simples y la gráfica y el procesador trabajan menos. Se cambia al momento, también con el juego abierto. Su registro dice si tuvo que volver a ponerla y cuántas veces.",
+      "Page": "https://github.com/SrCapuchino/larp-launcher/tree/main/mods/distancia",
+      "License": "GPL-3.0",
+      "Credits": "Hecho por Rampa. El fallo lo descubrió AURA (nogueiraaaabb), con las direcciones de ToLIManl (VIctory-Hydra).",
+      "Warning": "Nuevo: solo funciona con la versión 1.0.2.1 del juego (con otra no toca nada). Si algo se ve raro a lo lejos, sube la distancia o quita el mod.",
+      "AfterEnable": "Juega como siempre. Si quieres comprobar primero si a tu juego le pasa, elige «Solo mirar» y mira su registro después de jugar.",
+      "ConfigFile": "bin/mods/distancia.toml",
+      "LogFile": "bin/mods/distancia.log",
+      "LogOk": "build 1.0.2.1 found",
+      "SettingsAtStart": false,
+      "MinLauncher": "2.0.6",
+      "Files": [
+        {
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.6/mods/distancia/distancia.asi",
+          "To": "bin/mods/distancia.asi",
+          "Sha256": "4e30fc87c38d99c785dda20634d94ed4b94d94ee1006850b70de33e77b2fff7d",
+          "Size": 192000
+        }
+      ],
+      "Settings": [
+        {
+          "Key": "distancia",
+          "Label": "Distancia de detalle",
+          "Help": "Hasta dónde se ven los objetos con todo su detalle. 1 es la del juego; menos da más fps en PCs justos. «Solo mirar» no cambia nada y apunta en el registro lo que hace el juego.",
+          "Default": "0.75",
+          "Choices": [
+            {
+              "Value": "0.5",
+              "Label": "50 %"
+            },
+            {
+              "Value": "0.6",
+              "Label": "60 %"
+            },
+            {
+              "Value": "0.75",
+              "Label": "75 %"
+            },
+            {
+              "Value": "0.9",
+              "Label": "90 %"
+            },
+            {
+              "Value": "1",
+              "Label": "100 % (la del juego)"
+            },
+            {
+              "Value": "1.25",
+              "Label": "125 %"
+            },
+            {
+              "Value": "mirar",
+              "Label": "Solo mirar"
             }
           ]
         }

@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.5.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.6.0")]
 
 namespace LarpLauncher
 {
@@ -1022,6 +1022,26 @@ namespace LarpLauncher
                 Mods.Remove(inst, rd);
                 Mods.Apply(inst);
                 check(!File.Exists(bin(@"mods\vi_radio.asi")) && !File.Exists(bin(@"mods\vi_radio.toml")), "deezer: quitado");
+
+                // Distancia de dibujado: motor\mods\distancia.asi y su distancia.toml, que relee mientras se juega.
+                var dd = Mods.Catalog(inst).Mods.First(x => x.Id == "distancia");
+                check(!dd.SettingsAtStart && dd.Files.Count == 1 && dd.Settings[0].Default == "0.75" && dd.Settings[0].Choices.Any(c => c.Value == "mirar"), "distancia: catálogo");
+                if (repoMods == null) Mods.Download(inst, dd, (t, p) => { });
+                else
+                {
+                    string md = Path.Combine(Mods.Dir(inst), "distancia");
+                    Directory.CreateDirectory(md);
+                    File.Copy(Path.Combine(repoMods, "distancia", "distancia.asi"), Path.Combine(md, "distancia.asi"), true);
+                }
+                check(Core.Sha256Of(Path.Combine(Mods.Dir(inst), "distancia", "distancia.asi")) == dd.Files[0].Sha256, "distancia: SHA-256 del catálogo = distancia.asi");
+                Mods.Enable(inst, dd);
+                w = Mods.Apply(inst);
+                check(w.Count == 0 && Core.Sha256Of(bin(@"mods\distancia.asi")) == dd.Files[0].Sha256, "distancia: puesto motor\\mods\\distancia.asi");
+                Mods.SetSetting(inst, dd, "distancia", "mirar");
+                check(Mods.GetSetting(inst, dd, dd.Settings[0]) == "mirar" && File.ReadAllText(bin(@"mods\distancia.toml")).Contains("distancia = mirar"), "distancia: ajuste en motor\\mods\\distancia.toml");
+                Mods.Remove(inst, dd);
+                Mods.Apply(inst);
+                check(!File.Exists(bin(@"mods\distancia.asi")) && !File.Exists(bin(@"mods\distancia.toml")), "distancia: quitado");
                 Core.Log("TODO BIEN");
                 return 0;
             }
