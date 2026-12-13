@@ -670,6 +670,16 @@ namespace LarpLauncher
                 if (!Confirm("No he podido preparar los mods", e.Message, "Jugar sin tocar los mods", "Cancelar")) return;
             }
 
+            // Con 8 GB o menos, lo que ocupan otros programas en la gráfica le falta al juego: queda en el registro, y con
+            // 6 GB, que es donde más se nota (parpadeo de texturas), se avisa antes de jugar.
+            if (hw.Gpu != null && hw.Gpu.VramGb > 0 && hw.Gpu.VramGb <= 8.5)
+            {
+                var users = await Task.Run(() => Hardware.VramUsers(hw.Gpu));
+                if (users.Count > 0) Core.Log("Memoria de la gráfica en otros programas: " + string.Join(", ", users.Take(8).Select(u => u.Key + " " + u.Value + " MB")));
+                var va = hw.SmallVram ? Analysis.VramUsersAdvice(hw, users) : null;
+                if (va != null && !Confirm(va.Title, va.Detail + "\n\nPuedes cerrarlos ahora y pulsar Jugar otra vez.", "Jugar igualmente", "Cancelar")) return;
+            }
+
             string cache = Core.CacheDir(inst);
             bool firstBuild = !Directory.Exists(cache) || !Directory.EnumerateFileSystemEntries(cache).Any();
             if (firstBuild)

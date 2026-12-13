@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Management;
@@ -251,6 +252,109 @@ namespace LarpLauncher
                 return state;
             }
             catch { return -1; }
+        }
+
+        // Programas que ocupan memoria propia de la gráfica del juego (la columna «Memoria de GPU dedicada» del
+        // Administrador de tareas, del contador «GPU Process Memory» de Windows): nombre y MB, de más a menos, con los
+        // procesos de un mismo programa juntos. Sin el escritorio de Windows (dwm), que no se cierra, ni el juego ni
+        // Rampa. Vacía si no se puede saber. Tarda unas décimas: fuera del hilo de la ventana.
+        public static List<KeyValuePair<string, int>> VramUsers(Gpu gpu)
+        {
+            var result = new List<KeyValuePair<string, int>>();
+            try
+            {
+                string luid = gpu != null ? AdapterLuid(gpu.Name) : null;
+                var data = new PerformanceCounterCategory("GPU Process Memory").ReadCategory()["Dedicated Usage"];
+                if (data == null) return result;
+                var rows = new List<Tuple<int, string, long>>();   // pid, luid, bytes
+                foreach (InstanceData d in data.Values)
+                {
+                    var m = Regex.Match(d.InstanceName, @"^pid_(\d+)_(luid_0x[0-9a-f]+_0x[0-9a-f]+)_phys_\d+$", RegexOptions.IgnoreCase);
+                    if (m.Success && d.RawValue > 0) rows.Add(Tuple.Create(int.Parse(m.Groups[1].Value), m.Groups[2].Value.ToLowerInvariant(), d.RawValue));
+                }
+                // Sin saber cuál es la gráfica del juego, solo si hay una con memoria en uso.
+                if (luid == null && rows.Select(r => r.Item2).Distinct().Count() > 1) return result;
+                var byName = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                int me = Process.GetCurrentProcess().Id;
+                foreach (var r in rows.Where(r => luid == null || r.Item2 == luid))
+                {
+                    if (r.Item1 == me) continue;
+                    string name;
+                    try { using (var p = Process.GetProcessById(r.Item1)) name = p.ProcessName; } catch { continue; }
+                    if (Hidden.Contains(name)) continue;
+                    name = Friendly(name);
+                    long have; byName.TryGetValue(name, out have);
+                    byName[name] = have + r.Item3;
+                }
+                result = byName.Select(kv => new KeyValuePair<string, int>(kv.Key, (int)(kv.Value / 1048576))).Where(kv => kv.Value > 0)
+                    .OrderByDescending(kv => kv.Value).ToList();
+            }
+            catch { }
+            return result;
+        }
+
+        // El juego, y lo que es parte de Windows y no se cierra (escritorio, barra de tareas, menú Inicio, búsqueda...).
+        static readonly HashSet<string> Hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "vodka", "idle", "system", "csrss",
+            "dwm", "explorer", "startmenuexperiencehost", "shellexperiencehost", "shellhost", "searchhost", "searchapp", "textinputhost", "lockapp",
+            "applicationframehost", "systemsettings", "tabtip", "widgets", "widgetservice", "crossdeviceresume", "sihost", "ctfmon", "phoneexperiencehost" };
+
+        static string Friendly(string process)
+        {
+            switch (process.ToLowerInvariant())
+            {
+                case "chrome": return "Google Chrome";
+                case "msedge": return "Microsoft Edge";
+                case "msedgewebview2": return "Edge WebView (lo usan otras apps)";
+                case "firefox": return "Firefox";
+                case "brave": return "Brave";
+                case "opera": case "opera_gx": return "Opera";
+                case "discord": return "Discord";
+                case "steamwebhelper": case "steam": return "Steam";
+                case "epicgameslauncher": return "Epic Games";
+                case "wallpaper32": case "wallpaper64": return "Wallpaper Engine";
+                case "obs64": return "OBS";
+                case "spotify": return "Spotify";
+                case "nvidia app": case "nvidia overlay": case "nvcontainer": return "NVIDIA App";
+                case "code": return "Visual Studio Code";
+            }
+            return process;
+        }
+
+        // El LUID con el que Windows nombra la gráfica de ese nombre en sus contadores («luid_0x00000000_0x0000f683»),
+        // o null. D3DKMTQueryAdapterInfo con KMTQAITYPE_DRIVER_DESCRIPTION (65), el nombre que da su driver.
+        static string AdapterLuid(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var en = new D3DKMT_ENUMADAPTERS2();
+            if (D3DKMTEnumAdapters2(ref en) != 0 || en.NumAdapters == 0) return null;
+            int size = Marshal.SizeOf(typeof(D3DKMT_ADAPTERINFO));
+            en.pAdapters = Marshal.AllocHGlobal(size * (int)en.NumAdapters);
+            string found = null;
+            try
+            {
+                if (D3DKMTEnumAdapters2(ref en) != 0) return null;
+                for (int i = 0; i < en.NumAdapters; i++)
+                {
+                    var ai = (D3DKMT_ADAPTERINFO)Marshal.PtrToStructure(en.pAdapters + i * size, typeof(D3DKMT_ADAPTERINFO));
+                    const int bytes = 4096 * 2;
+                    IntPtr buf = Marshal.AllocHGlobal(bytes);
+                    try
+                    {
+                        for (int j = 0; j < bytes; j += 4) Marshal.WriteInt32(buf, j, 0);
+                        var q = new D3DKMT_QUERYADAPTERINFO { hAdapter = ai.hAdapter, Type = 65, pPrivateDriverData = buf, PrivateDriverDataSize = bytes };
+                        if (found == null && D3DKMTQueryAdapterInfo(ref q) == 0 && string.Equals((Marshal.PtrToStringUni(buf) ?? "").Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase))
+                            found = string.Format("luid_0x{0:x8}_0x{1:x8}", ai.LuidHigh, ai.LuidLow);
+                    }
+                    finally
+                    {
+                        Marshal.FreeHGlobal(buf);
+                        var c = new D3DKMT_CLOSEADAPTER { hAdapter = ai.hAdapter };
+                        D3DKMTCloseAdapter(ref c);
+                    }
+                }
+            }
+            finally { Marshal.FreeHGlobal(en.pAdapters); }
+            return found;
         }
 
         [StructLayout(LayoutKind.Sequential)] struct D3DKMT_ENUMADAPTERS2 { public uint NumAdapters; public IntPtr pAdapters; }

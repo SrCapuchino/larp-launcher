@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.4.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.5.0")]
 
 namespace LarpLauncher
 {
@@ -739,21 +739,29 @@ namespace LarpLauncher
         // Capturas de cada página (para revisar el diseño sin tocar nada): <base>-inicio.png, -partidas.png...
         // Prueba de los mods sobre una carpeta de mentira: descarga, activa, ajusta, quita y respeta un archivo ajeno.
         // Prueba de las estadísticas sobre una copia de Rampa (no abre el juego): <inst> con partidas, data y LarpLauncher.log al lado.
-        // Consejos para el play.log de otro PC: --prueba-consejos <inst> <play.log> <salida> <gráfica> <MB de vídeo> <memoria> <fps>
-        // (<inst> es una carpeta con Rampa\data\7952987A\settings.ini de ese PC; no se toca nada).
+        // Consejos para el play.log de otro PC: --prueba-consejos <inst> <play.log> <salida> <gráfica> <MB de vídeo> <memoria> <fps> [resolución]
+        // (<inst> es una carpeta con Rampa\data\7952987A\settings.ini de ese PC; no se toca nada; en la gráfica, «-» por espacio).
         static int AdviceTest(string[] a)
         {
             try
             {
                 var cfg = new Config { InstallDir = a[1], Memory = a[6] };
+                if (a.Length > 8) cfg.Resolution = a[8];
                 var p = new Analysis.SessionParser(); p.FeedFile(a[2]);
-                var hw = new Hardware { Gpu = new Gpu { Name = a[4], Vendor = "nvidia", Vram = long.Parse(a[5]) * 1048576L } };
+                var hw = new Hardware { Gpu = new Gpu { Name = a[4].Replace('-', ' '), Vendor = "nvidia", Vram = long.Parse(a[5]) * 1048576L } };
+                hw.Class = GpuClass.Of(hw.Gpu);
                 var sb = new StringBuilder();
                 var s = p.S;
-                sb.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "fps {0:0.0}  bajos {1:0.0}  gráfica {2:0}%  vram {3}/{4}  rechazos/min {5}  presupuesto {6}",
-                    s.AvgFps, s.LowFps, s.AvgBusy, s.VramPeak, s.VramBudget, s.StreamRefusalsMax, s.StreamBudgetMb));
+                sb.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "fps {0:0.0}  bajos {1:0.0}  gráfica {2:0}%  espera a la gráfica {7:0}%  vram {3}/{4}  rechazos/min {5}  presupuesto {6}",
+                    s.AvgFps, s.LowFps, s.AvgBusy, s.VramPeak, s.VramBudget, s.StreamRefusalsMax, s.StreamBudgetMb, s.AvgGpuWait * 100));
                 foreach (var ad in Analysis.Advise(s, hw, new SettingsStore(cfg), int.Parse(a[7]), 0))
                     sb.AppendLine("- " + ad.Title + ": " + ad.Detail + "\r\n    " + string.Join(", ", ad.Changes.Select(c => c.Key + "=" + c.Value)) + (ad.Action != "" ? " [" + ad.Action + "]" : ""));
+                // Lo que ocupan otros programas en la gráfica de este PC, y el aviso que daría con la de la prueba.
+                var mine = Core.MainGpu(Core.DetectGpus());
+                var users = Hardware.VramUsers(mine);
+                sb.AppendLine("otros programas en la gráfica de este PC (" + (mine != null ? mine.Name : "?") + "): " + string.Join(", ", users.Select(u => u.Key + " " + u.Value + " MB")));
+                var va = Analysis.VramUsersAdvice(hw, users);
+                if (va != null) sb.AppendLine("- " + va.Title + ": " + va.Detail);
                 File.WriteAllText(a[3], sb.ToString(), Encoding.UTF8);
                 return 0;
             }
@@ -826,14 +834,21 @@ namespace LarpLauncher
                 check(Analysis.Recommend(h6).ProfileId == "patata", "6 GB: se recomienda Patata");
                 var cp = new Config { InstallDir = Path.Combine(dir, "patata"), FilePath = Path.Combine(dir, "patata.ini") };
                 var sp = new SettingsStore(cp);
-                Profiles.Apply(Profiles.Find("patata"), sp, h6, cp);
+                Profiles.Apply(Profiles.Find("patata"), sp, h6, cp);   // sin saber que tiene DLSS (sin Class): FSR
                 var gp = Core.ReadIni(new SettingsFile(cp.InstallDir).Path);
-                check(cp.Resolution == "1280x720" && gp["texture_detail"] == "2 levels down" && gp["frame_rate"] == "30" && gp["traffic_density"] == "50%"
-                    && Profiles.Current(new SettingsStore(cp), h6).Id == "patata", "Patata: 720p, texturas -2, 30 fps, menos tráfico; se reconoce");
+                check(cp.Resolution == "1280x720" && gp["upscaler_mode"] == "quality" && gp["texture_detail"] == "2 levels down" && gp["frame_rate"] == "30" && gp["traffic_density"] == "50%"
+                    && !cp.Env.ContainsKey("LARP_DLSS_PRESET") && Profiles.Current(new SettingsStore(cp), h6).Id == "patata", "Patata sin DLSS: 720p en Calidad, texturas -2, 30 fps, menos tráfico; se reconoce");
+                h6.Class = GpuClass.Of(h6.Gpu);
+                Profiles.Apply(Profiles.Find("patata"), new SettingsStore(cp), h6, cp);
+                gp = Core.ReadIni(new SettingsFile(cp.InstallDir).Path);
+                check(cp.Resolution == "1920x1080" && gp["upscaler"] == "dlss" && gp["upscaler_mode"] == "ultra performance" && gp["draw_scale"] == "70%"
+                    && cp.Env.ContainsKey("LARP_DLSS_PRESET") && cp.Env["LARP_DLSS_PRESET"] == "L" && Profiles.Current(new SettingsStore(cp), h6).Id == "patata",
+                    "Patata con DLSS: 1080p en Ultra rendimiento con el modelo L; se reconoce");
                 Profiles.Apply(Profiles.Find("minimo"), new SettingsStore(cp), h6, cp);
                 gp = Core.ReadIni(new SettingsFile(cp.InstallDir).Path);
-                check(cp.Resolution == "1920x1080" && gp["traffic_density"] == "default" && gp["draw_scale"] == "default" && Profiles.Current(new SettingsStore(cp), h6).Id == "minimo",
-                    "de Patata a Mínimo: vuelven la distancia, el tráfico y la gente");
+                check(cp.Resolution == "1920x1080" && gp["traffic_density"] == "default" && gp["draw_scale"] == "default" && !cp.Env.ContainsKey("LARP_DLSS_PRESET")
+                    && Profiles.Current(new SettingsStore(cp), h6).Id == "minimo",
+                    "de Patata a Mínimo: vuelven la distancia, el tráfico, la gente y el modelo de DLSS");
                 sb.AppendLine("  resumen tras migrar: " + Profiles.Summary(st));
                 check(Profiles.Summary(st).StartsWith("1440p, DLSS en Calidad, Ray Reconstruction") && Profiles.Summary(st).EndsWith("40 fps"), "resumen");
 

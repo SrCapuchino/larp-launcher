@@ -49,11 +49,14 @@ GRÁFICOS Y RENDIMIENTO
 - «Rendimiento»: lo que sé de tu PC y el perfil que te recomiendo.
   Después de jugar te dice a cuántos fps fue, cuánta memoria de vídeo
   usó y qué cambiaría, con un botón para aplicarlo.
-- Gráfica de 6 GB o menos: perfil Patata (720p, texturas dos niveles
-  menos, menos tráfico y gente). Se ve peor, pero no parpadea: con poca
+- Gráfica de 6 GB o menos: perfil Patata (con DLSS, 1080p en Ultra
+  rendimiento; sin DLSS, 720p; texturas dos niveles menos, menos
+  distancia, tráfico y gente). Se ve peor, pero no parpadea: con poca
   memoria el juego quita y vuelve a poner texturas y modelos. Si te va
-  sobrado, prueba Mínimo (1080p). No bajes el presupuesto de texturas:
-  con poco, el juego se queda esperando texturas y da tirones.
+  sobrado, prueba Mínimo. No bajes el presupuesto de texturas: con
+  poco, el juego se queda esperando texturas y da tirones.
+- Cierra Discord, Steam y el navegador antes de jugar: también usan
+  memoria de la gráfica. Con 8 GB o menos, Rampa te dice cuánta.
 
 MODS
 ----

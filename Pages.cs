@@ -645,7 +645,7 @@ namespace LarpLauncher
                 if (hw.Gpu != null && hw.Gpu.Vendor == "nvidia" && nvState == 0)
                     advice.Insert(0, new Advice { Bad = true, Action = "nvidia", ActionLabel = "Hacer el ajuste", Title = "Falta el ajuste de NVIDIA",
                         Detail = "Sin él, el driver deja muy poca memoria a los efectos del juego y se cierra con el error 0x887A0005. Lo hace el propio VODKA, una vez." });
-                advice.AddRange(Analysis.PcChecks(hw, st, Core.RunningNames()));
+                advice.AddRange(Analysis.PcChecks(hw, st, Core.RunningNames(), hw.Gpu != null && hw.Gpu.VramGb <= 8.5 ? Hardware.VramUsers(hw.Gpu) : null));
                 if (advice.Count > 0)
                 {
                     body.Children.Add(Gui.Gap(Gui.T("Qué cambiaría", "H2"), 2, 26, 0, 12));
