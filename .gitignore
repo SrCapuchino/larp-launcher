@@ -5,3 +5,4 @@
 *.new
 Larp/
 Larp-descarga/
+!mods/**/*.ini
