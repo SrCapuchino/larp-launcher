@@ -31,6 +31,7 @@ namespace LarpLauncher
             { "Historia", "M4.5,16 V2.5 M4.5,3 H14 L12,6.25 L14,9.5 H4.5" },
             { "Fotos", "M2.5,6 H5.5 L7,4 H11 L12.5,6 H15.5 V14.5 H2.5 Z M9,7.7 A2.5,2.5 0 1 1 8.99,7.7" },
             { "Técnica", "M2.5,14 A6.5,6.5 0 1 1 15.5,14 M9,14 L12,8.5" },
+            { Stats.GameGroup, "M5.5,2.5 H12.5 V7 A3.5,3.5 0 0 1 5.5,7 Z M5.5,4 H3 A2.6,2.6 0 0 0 5.8,7.8 M12.5,4 H15 A2.6,2.6 0 0 1 12.2,7.8 M9,10.5 V13.5 M6,15.5 H12" },
         };
 
         int ModsUsed(string inst)
@@ -152,6 +153,22 @@ namespace LarpLauncher
                 body.Children.Add(Gui.Gap(Colored(g.Key, "Mist", "H3", 14), 2, 18, 0, 10));
                 var grid = new UniformGrid { Columns = 3 };
                 foreach (var t in g.OrderByDescending(t => t.Done).ThenByDescending(t => t.Ratio)) grid.Children.Add(TrophyTile(t));
+                body.Children.Add(grid);
+            }
+
+            // Los logros del juego, si está el mod «Logros».
+            body.Children.Add(Gui.Gap(Gui.H(Gui.T(Stats.GameGroup, "H2")), 2, 30, 0, 4));
+            var ga = d.GameAchievements;
+            if (ga.Count == 0)
+                body.Children.Add(Gui.Gap(Gui.T("Los logros del propio juego se ven aquí con el mod «Logros»: actívalo en la pestaña Mods.", "Small", 13), 2, 0, 0, 10));
+            else
+            {
+                int gotGame = ga.Count(t => t.Done);
+                body.Children.Add(Gui.Gap(Gui.T("Los que el juego te da, apuntados por el mod «Logros» mientras juegas. " + gotGame + " de " + ga.Count + " conseguidos."
+                    + (gotGame == 0 ? " Los que ya tenías aparecen después de cargar una partida con el mod puesto." : ""), "Small", 13), 2, 0, 0, 10));
+                body.Children.Add(new ProgressBar { Style = Gui.S("Thin"), Minimum = 0, Maximum = ga.Count, Value = gotGame, Margin = new Thickness(2, 0, 2, 18), Width = 420, HorizontalAlignment = HorizontalAlignment.Left });
+                var grid = new UniformGrid { Columns = 3 };
+                foreach (var t in ga.OrderByDescending(t => t.Done).ThenByDescending(t => t.Got).ThenByDescending(t => t.Ratio)) grid.Children.Add(TrophyTile(t));
                 body.Children.Add(grid);
             }
 
@@ -333,6 +350,7 @@ namespace LarpLauncher
 
             var text = new StackPanel();
             var name = Gui.T(t.Name, "H3", 15);
+            name.TextWrapping = TextWrapping.Wrap;   // los logros del juego tienen nombres largos
             if (!t.Done) name.Foreground = Gui.B("Mist");
             text.Children.Add(name);
             var desc = Gui.T(t.Desc, "Small", 12.5);
@@ -340,10 +358,10 @@ namespace LarpLauncher
             desc.Margin = new Thickness(0, 3, 0, 8);
             text.Children.Add(desc);
             if (t.Done) text.Children.Add(Colored("Conseguido el " + t.Got.ToString("d 'de' MMMM", SaveSet.Es), "Mint", "Small", 12));
-            else if (t.Need > 1)
+            else if (t.Need > 1 && !(t.Unit == "%" && t.Have <= 0))
             {
                 text.Children.Add(new ProgressBar { Style = Gui.S("Thin"), Minimum = 0, Maximum = 1, Value = t.Ratio, Margin = new Thickness(0, 0, 0, 5) });
-                text.Children.Add(Colored(Amount(t.Have, "") + " de " + Amount(t.Need, t.Unit), "Dim", "Small", 12));
+                text.Children.Add(Colored(t.Unit == "%" ? Amount(t.Have, "") + " %" : Amount(t.Have, "") + " de " + Amount(t.Need, t.Unit), "Dim", "Small", 12));
             }
             else text.Children.Add(Colored("Sin conseguir", "Dim", "Small", 12));
 

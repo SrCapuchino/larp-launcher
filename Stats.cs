@@ -4,7 +4,9 @@
 //   - misiones: el título de la cabecera de cada guardado (lo único sin cifrar del guardado);
 //   - fotos: Rampa\data\7952987A\storage\GA411_<uid> son las fotos del móvil del juego: JPEG dentro
 //     (etiqueta "JPEG", u32 en +8 = tamaño, datos en +12) y un JSON al final con "creat" (hora Unix real).
-// El progreso del juego (especies, coleccionables, %) va cifrado en el guardado y no se lee.
+// El progreso del juego (especies, coleccionables, %) va cifrado en el guardado y no se lee. Los logros del juego sí,
+// si está el mod «Logros»: los apunta en Rampa\data\achievements\progress.txt («id porcentaje hora_unix», 0 = sin
+// conseguir) y sus nombres vienen de su pack (list.tsv con el orden, names.es.tsv / names.en.tsv).
 //
 // Se guarda en Rampa\estadisticas (las actualizaciones de VODKA no lo tocan):
 //   sesiones.tsv  inicio, fin, código, cerrado por el usuario, id y nombre de partida, fps medio, fps bajo,
@@ -67,6 +69,7 @@ namespace LarpLauncher
         public List<PhotoFile> Photos = new List<PhotoFile>();
         public List<Trophy> Trophies = new List<Trophy>();
         public List<Trophy> NewlyUnlocked = new List<Trophy>();
+        public List<Trophy> GameAchievements = new List<Trophy>();   // los del juego, del mod «Logros»
         public int SaveSets;
 
         public TimeSpan Total { get { return TimeSpan.FromTicks(Plays.Sum(p => p.Length.Ticks)); } }
@@ -408,7 +411,60 @@ namespace LarpLauncher
                         d.Trophies.Where(t => t.Done).Select(t => t.Id + "\t" + T(t.Got)));
             }
             else d.NewlyUnlocked.Clear();
+            try { d.GameAchievements = LoadGameAchievements(inst); }
+            catch (Exception e) { Core.Log("Estadísticas: no he podido leer los logros del juego (" + e.Message + ")"); }
             return d;
+        }
+
+        // ---------- logros del juego (mod «Logros») ----------
+        public const string GameGroup = "Logros del juego";
+
+        // Vacía si el mod nunca se ha instalado. Los nombres, del pack que puso el launcher (la copia descargada en
+        // Rampa\mods\logros, o la de motor\mods\achievements); el progreso, del archivo del mod.
+        static List<Trophy> LoadGameAchievements(string inst)
+        {
+            var list = new List<Trophy>();
+            if (inst == "") return list;
+            string pack = new[] { Path.Combine(Mods.Dir(inst), "logros"), Path.Combine(Core.EngineDir(inst), "mods", "achievements") }
+                .FirstOrDefault(p => File.Exists(Path.Combine(p, "list.tsv")));
+            if (pack == null) return list;
+            var names = new Dictionary<int, string[]>();
+            foreach (string lang in new[] { "names.es.tsv", "names.en.tsv" })
+                foreach (var c in Rows(Path.Combine(pack, lang)))
+                {
+                    int id;
+                    if (c.Length >= 2 && int.TryParse(c[0].Trim(), out id) && !names.ContainsKey(id) && c[1].Trim() != "")
+                        names[id] = new[] { c[1].Trim(), c.Length >= 3 ? c[2].Trim() : "" };
+                }
+            var progress = new Dictionary<int, long[]>();
+            string prog = Path.Combine(Core.HomeDir(inst), "data", "achievements", "progress.txt");
+            if (File.Exists(prog))
+                foreach (string l in File.ReadAllLines(prog))
+                {
+                    if (l.Trim() == "" || l.TrimStart().StartsWith("#")) continue;
+                    var v = l.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                    long id, pct, at = 0;
+                    if (v.Length < 2 || !long.TryParse(v[0], out id) || !long.TryParse(v[1], out pct)) continue;
+                    if (v.Length >= 3) long.TryParse(v[2], out at);
+                    progress[(int)id] = new[] { Math.Min(100, Math.Max(0, pct)), at };
+                }
+            var seen = new HashSet<int>();
+            foreach (var c in Rows(Path.Combine(pack, "list.tsv")))
+            {
+                int id;
+                if (!int.TryParse(c[0].Trim(), out id) || id <= 0 || !seen.Add(id)) continue;
+                string[] n;
+                names.TryGetValue(id, out n);
+                long[] p;
+                progress.TryGetValue(id, out p);
+                var t = new Trophy { Id = "logro-" + id, Group = GameGroup, Name = n != null ? n[0] : "Logro " + id, Desc = n != null ? n[1] : "",
+                                     Have = p != null ? p[0] : 0, Need = 100, Unit = "%" };
+                // Conseguido: el 100 %, con la hora del mod (1 = sin hora, de un archivo antiguo).
+                if (p != null && (p[0] >= 100 || p[1] > 0))
+                    t.Got = p[1] > 1 ? DateTimeOffset.FromUnixTimeSeconds(p[1]).LocalDateTime : DateTime.Now;
+                list.Add(t);
+            }
+            return list;
         }
 
         // ---------- trofeos ----------

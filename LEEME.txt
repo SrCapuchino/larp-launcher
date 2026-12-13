@@ -64,6 +64,8 @@ la próxima vez que abras el juego (lo pone debajo de «Ajustes del mod»).
 - Logros: avisos y lista de logros (F11), con los nombres en español.
 - Radio Spotify: una emisora en la rueda de radio con tu Spotify (hace
   falta la app de Spotify para PC).
+- Radio Deezer: lo mismo con la app de Deezer para PC (en pruebas; no
+  va a la vez que Radio Spotify).
 Para quitar uno, pulsa «Quitar» y sigue los pasos: algunos dejan cosas
 en la partida si se quitan de golpe.
 
@@ -73,7 +75,8 @@ Horas jugadas, sesiones, misiones por las que has pasado, las fotos del
 móvil del juego y una vitrina de trofeos del launcher. Las fotos se copian
 a Rampa\estadisticas\fotos para que no se pierdan. Los trofeos son del
 launcher, no de Xbox: los logros de Xbox no se pueden conseguir fuera de
-una consola (el mod «Logros» enseña los que lleva el juego). El progreso interno del juego (especies, coleccionables, %)
+una consola. Con el mod «Logros» salen también los del juego, debajo de
+la vitrina, con lo que llevas de cada uno. El progreso interno del juego (especies, coleccionables, %)
 va cifrado en el guardado y no se puede leer.
 
 PARTIDAS

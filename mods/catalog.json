@@ -1,5 +1,5 @@
 {
-  "Version": 3,
+  "Version": 4,
   "Mods": [
     {
       "Id": "mandy-love",
@@ -206,6 +206,108 @@
           "Help": "Las radios del mundo (tiendas, otros coches) que pongan la emisora también suenan con tu Spotify. Si no, solo la tuya.",
           "Default": "false",
           "Choices": [ { "Value": "true", "Label": "Sí" }, { "Value": "false", "Label": "No" } ]
+        }
+      ]
+    },
+    {
+      "Id": "radio-deezer",
+      "Name": "Radio Deezer",
+      "Author": "c4k3ss, versión con Deezer de Rampa",
+      "Version": "0.3.2-deezer.1",
+      "Summary": "Una emisora más en la rueda de radio que pone tu Deezer.",
+      "Description": "La misma radio que Radio Spotify, pero con la app de Deezer: añade la emisora Deezer a la rueda de radio y suena lo que pongas en Deezer, por el audio del propio juego (dentro del coche, con su volumen y sus efectos, y con el nombre de la canción en la rueda). Para pasar de canción, mantén la cruceta a la izquierda y pulsa B (X para volver), o usa las teclas multimedia del teclado. En la rueda sale el artista principal de cada canción.",
+      "Page": "https://github.com/SrCapuchino/larp-launcher/tree/main/mods/radio-deezer",
+      "License": "MIT",
+      "Credits": "GTA VI Spotify Radio, de c4k3ss, con aportes de IsraPerez98 y TyuTheSavage; el cambio para Deezer es de Rampa (su código está en la página del mod). Deezer es una marca de Deezer SA; el mod no es suyo.",
+      "Warning": "En pruebas: funciona con Deezer fuera del juego, pero aún no se ha probado dentro. Necesita la app de Deezer para PC (no la web) y Windows 11. No se puede tener a la vez que Radio Spotify.",
+      "AfterEnable": "Abre la app de Deezer, antes o después del juego, y deja su propio volumen al 100 %. En el juego, súbete a un coche, abre la rueda de radio y elige Deezer.",
+      "ConfigFile": "bin/mods/vi_radio.toml",
+      "LogFile": "bin/mods/vi_radio.log",
+      "LogOk": "custom station inserted",
+      "SettingsAtStart": true,
+      "MinLauncher": "2.0.3",
+      "Fixed": [
+        {
+          "Key": "player",
+          "Value": "deezer"
+        },
+        {
+          "Key": "auto_update",
+          "Value": "off"
+        }
+      ],
+      "Files": [
+        {
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.4/mods/radio-deezer/vi_radio.asi",
+          "To": "bin/mods/vi_radio.asi",
+          "Sha256": "7c97583987bb577f51ca568bb970d1ffb3bc0cec8e0b97abe32ae8a198599ead",
+          "Size": 1095680
+        }
+      ],
+      "Settings": [
+        {
+          "Key": "controller_skip",
+          "Label": "Pasar canciones con el mando",
+          "Help": "Con la cruceta a la izquierda mantenida: B pasa a la siguiente y X vuelve a la anterior (Círculo y Cuadrado en un DualSense).",
+          "Default": "true",
+          "Choices": [
+            {
+              "Value": "true",
+              "Label": "Sí"
+            },
+            {
+              "Value": "false",
+              "Label": "No"
+            }
+          ]
+        },
+        {
+          "Key": "album_art",
+          "Label": "Carátula del disco",
+          "Help": "La carátula de la canción que suena sale como icono de la emisora en la rueda.",
+          "Default": "false",
+          "Choices": [
+            {
+              "Value": "true",
+              "Label": "Sí"
+            },
+            {
+              "Value": "false",
+              "Label": "No"
+            }
+          ]
+        },
+        {
+          "Key": "pause_on_start",
+          "Label": "Pausar Spotify al entrar",
+          "Help": "Si Deezer ya sonaba al abrir el juego, se pausa al cargar la partida para que solo suene por la emisora. Si no, sigue sonando en el PC hasta que pones la emisora.",
+          "Default": "true",
+          "Choices": [
+            {
+              "Value": "true",
+              "Label": "Sí"
+            },
+            {
+              "Value": "false",
+              "Label": "No"
+            }
+          ]
+        },
+        {
+          "Key": "world_radios",
+          "Label": "Radios de los demás",
+          "Help": "Las radios del mundo (tiendas, otros coches) que pongan la emisora también suenan con tu Deezer. Si no, solo la tuya.",
+          "Default": "false",
+          "Choices": [
+            {
+              "Value": "true",
+              "Label": "Sí"
+            },
+            {
+              "Value": "false",
+              "Label": "No"
+            }
+          ]
         }
       ]
     }

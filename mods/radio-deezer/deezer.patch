@@ -1,0 +1,714 @@
+From a9b1c47c2925ed761b9a0d4d2e7a92aaa404c8e5 Mon Sep 17 00:00:00 2001
+From: SrCapuchino <146996762+SrCapuchino@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:35:56 +0100
+Subject: [PATCH 1/2] Deezer as well as Spotify: player = deezer in
+ vi_radio.toml
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ asi/src/art.rs         |   2 +-
+ asi/src/artists.rs     |   2 +
+ asi/src/beat.rs        |  20 +++----
+ asi/src/dance.rs       |   2 +-
+ asi/src/diag.rs        |   4 +-
+ asi/src/icon.rs        |   4 +-
+ asi/src/inject.rs      |  16 +++---
+ asi/src/lib.rs         |   4 +-
+ asi/src/link.rs        |  40 +++++++------
+ asi/src/player.rs      | 128 +++++++++++++++++++++++++++++++++++++++++
+ asi/src/setup.rs       |   2 +-
+ asi/src/update.rs      |   5 ++
+ assets/icon_deezer.png | Bin 0 -> 4569 bytes
+ 13 files changed, 186 insertions(+), 43 deletions(-)
+ create mode 100644 asi/src/player.rs
+ create mode 100644 assets/icon_deezer.png
+
+diff --git a/asi/src/art.rs b/asi/src/art.rs
+index 1833161..9d02184 100644
+--- a/asi/src/art.rs
++++ b/asi/src/art.rs
+@@ -216,7 +216,7 @@ mod live {
+         let sessions = mgr.GetSessions().unwrap();
+         for i in 0..sessions.Size().unwrap() {
+             let s = sessions.GetAt(i).unwrap();
+-            if !s.SourceAppUserModelId().unwrap().to_string().to_lowercase().contains("spotify") { continue; }
++            if !crate::player::is_session(&s.SourceAppUserModelId().unwrap().to_string()) { continue; }
+             let p = s.TryGetMediaPropertiesAsync().unwrap().join().unwrap();
+             let t0 = std::time::Instant::now();
+             let (raw, stream) = super::thumbnail(&p).unwrap().expect("a thumbnail");
+diff --git a/asi/src/artists.rs b/asi/src/artists.rs
+index e8c36af..d052e28 100644
+--- a/asi/src/artists.rs
++++ b/asi/src/artists.rs
+@@ -44,6 +44,8 @@ impl Artists {
+ 
+     /// UI Automation is up (tried again a minute after a failure).
+     fn ready(&mut self) -> bool {
++        // Spotify's page only: another player's is never searched (that would also switch its accessibility on)
++        if !crate::player::get().spotify { return false; }
+         if self.uia.is_some() { return true; }
+         if self.init_failed.map(|t| t.elapsed() < Duration::from_secs(60)).unwrap_or(false) { return false; }
+         match unsafe { init() } {
+diff --git a/asi/src/beat.rs b/asi/src/beat.rs
+index f06ec80..b785d0d 100644
+--- a/asi/src/beat.rs
++++ b/asi/src/beat.rs
+@@ -145,12 +145,12 @@ fn run() {
+     let mut announced = 0u32;
+     let mut restarts = 0u32;
+     while !STOP.load(Ordering::SeqCst) {
+-        let Some(pid) = spotify_root() else {
+-            if announced != 1 { log("beat: Spotify is not running; waiting"); announced = 1; }
++        let Some(pid) = player_root() else {
++            if announced != 1 { log(&format!("beat: {player} is not running; waiting", player = crate::player::get().name)); announced = 1; }
+             if !nap(2000) { break; }
+             continue;
+         };
+-        if announced != pid { log(&format!("beat: capturing Spotify's audio (process tree of pid {pid})")); announced = pid; }
++        if announced != pid { log(&format!("beat: capturing {player}'s audio (process tree of pid {pid})", player = crate::player::get().name)); announced = pid; }
+         // a panic in here (logged by the hook) drops the capture's COM objects on the way out; the tracker it left
+         // half-updated is replaced
+         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { capture(pid, &mut dsp) })) {
+@@ -163,7 +163,7 @@ fn run() {
+                 restarts += 1;
+                 if restarts > RESTARTS {
+                     DEAD.store(true, Ordering::SeqCst);
+-                    log("beat: capture stopped after repeated bugs; Spotify is heard from the desktop, not through the game");
++                    log(&format!("beat: capture stopped after repeated bugs; {player} is heard from the desktop, not through the game", player = crate::player::get().name));
+                     break;
+                 }
+                 log(&format!("beat: capture restarted after the bug above ({restarts} of {RESTARTS})"));
+@@ -175,8 +175,8 @@ fn run() {
+     unsafe { CoUninitialize(); }
+ }
+ 
+-/// The Spotify.exe whose parent is not a Spotify.exe (its tree holds the audio).
+-fn spotify_root() -> Option<u32> {
++/// The player's exe (Spotify.exe, Deezer.exe) whose parent is not one of them (its tree holds the audio).
++pub(crate) fn player_root() -> Option<u32> {
+     let mut procs: Vec<(u32, u32)> = Vec::new();
+     unsafe {
+         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+@@ -186,7 +186,7 @@ fn spotify_root() -> Option<u32> {
+         let mut ok = Process32FirstW(snap, &mut e) != 0;
+         while ok {
+             let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+-            if String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case("Spotify.exe") {
++            if crate::player::is_exe(&String::from_utf16_lossy(&e.szExeFile[..n])) {
+                 procs.push((e.th32ProcessID, e.th32ParentProcessID));
+             }
+             ok = Process32NextW(snap, &mut e) != 0;
+@@ -292,7 +292,7 @@ unsafe fn capture_with(pid: u32, proc_h: usize, ev: usize, dsp: &mut Dsp) -> Res
+     let mut stereo: Vec<f32> = Vec::with_capacity(8192);
+     let mut around = Around::new(crate::inject::capture_gain(), crate::inject::volume_gen());
+     while !STOP.load(Ordering::SeqCst) {
+-        if WaitForSingleObject(proc_h as _, 0) == WAIT_OBJECT_0 { log("beat: Spotify exited"); break; }
++        if WaitForSingleObject(proc_h as _, 0) == WAIT_OBJECT_0 { log(&format!("beat: {player} exited", player = crate::player::get().name)); break; }
+         WaitForSingleObject(ev as _, 100);
+         loop {
+             let n = match cap.GetNextPacketSize() { Ok(n) => n, Err(e) => { res = Err(format!("GetNextPacketSize: {e}")); break; } };
+@@ -401,9 +401,9 @@ impl Around {
+         let heard = |v: &[f32], gain: f32| if v.is_empty() { "not measured".to_string() } else {
+             mean(v).map_or("silent".to_string(), |m| format!("{:.1} dBFS", m + 20.0 * (gain as f64).log10()))
+         };
+-        format!("capture: Spotify's volume changed (capture gain x{from} -> x{to}): raw dBFS per second before [{}] after [{}] \
++        format!("capture: {player}'s volume changed (capture gain x{from} -> x{to}): raw dBFS per second before [{}] after [{}] \
+             (the first after = the ramp); as heard: before {}, after {}; {change}", list(before), list(after),
+-            heard(before, *from), heard(tail, *to))
++            heard(before, *from), heard(tail, *to), player = crate::player::get().name)
+     }
+ }
+ 
+diff --git a/asi/src/dance.rs b/asi/src/dance.rs
+index c7dfb80..2eddc42 100644
+--- a/asi/src/dance.rs
++++ b/asi/src/dance.rs
+@@ -133,7 +133,7 @@ pub unsafe extern "system" fn vi_dance_stats(_: *const u64) -> u32 {
+     let c = |a: &AtomicUsize| a.load(Ordering::Relaxed);
+     log(&format!("dance stats: calls {}, while ours current: {} (station 0: {}, our clone: {}, other: {} last {:#x}), fakes {}",
+         c(&CALLS), c(&OURS_CUR_CALLS), c(&OURS_CUR_ST0), c(&OURS_CUR_STCLONE), c(&OURS_CUR_OTHER), c(&LAST_OTHER), c(&FAKES)));
+-    log(&format!("  withheld (Spotify not playing): {}, music now {}", c(&NO_MUSIC), MUSIC.load(Ordering::Relaxed)));
++    log(&format!("  withheld ({player} not playing): {}, music now {}", c(&NO_MUSIC), MUSIC.load(Ordering::Relaxed), player = crate::player::get().name));
+     for (i, a) in SITES.iter().chain(DIRECT.iter()).enumerate() {
+         log(&format!("  site image+{a:#x}: all {} ours {} fake {}", c(&SITE_ALL[i]), c(&SITE_OURS[i]), c(&SITE_FAKE[i])));
+     }
+diff --git a/asi/src/diag.rs b/asi/src/diag.rs
+index 855ee2f..f3dcd59 100644
+--- a/asi/src/diag.rs
++++ b/asi/src/diag.rs
+@@ -34,12 +34,14 @@ impl Diag {
+             log(if lowered { "diag: Spotify lowered; its audio sessions now:" } else { "diag: Spotify's volume put back; its audio sessions now:" });
+             for l in unsafe { sessions() } { log(&format!("diag:   {l}")); }
+             log(&format!("diag: Windows' call ducking: {}", ducking()));
++            // Spotify's settings file and volume slider: Spotify only
++            if !crate::player::get().spotify { return; }
+             if !self.prefs_logged {
+                 self.prefs_logged = true;
+                 log(&format!("diag: Spotify's audio settings: {}", audio_prefs()));
+             }
+             self.read_slider(artists, true);
+-        } else if crate::inject::feeding() && self.last_slider.map(|t| t.elapsed() >= SLIDER_EVERY).unwrap_or(true) {
++        } else if crate::player::get().spotify && crate::inject::feeding() && self.last_slider.map(|t| t.elapsed() >= SLIDER_EVERY).unwrap_or(true) {
+             self.read_slider(artists, false);
+         }
+     }
+diff --git a/asi/src/icon.rs b/asi/src/icon.rs
+index 1f963e5..9a18c1f 100644
+--- a/asi/src/icon.rs
++++ b/asi/src/icon.rs
+@@ -180,7 +180,7 @@ unsafe fn art(image: usize) {
+     a.at = Some(Instant::now());
+     let Some((hash, px)) = want else {
+         a.shown = None;
+-        if TEX.swap(icon, Ordering::SeqCst) != icon { log("icon: no cover: the Spotify icon again"); }
++        if TEX.swap(icon, Ordering::SeqCst) != icon { log(&format!("icon: no cover: the {player} icon again", player = crate::player::get().name)); }
+         return;
+     };
+     a.uses += 1;
+@@ -326,7 +326,7 @@ fn load_pixels(path: &std::path::Path) -> Result<Vec<u8>, String> {
+         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+         Err(e) => log(&format!("icon: {}: {e}; using built-in icon", path.display())),
+     }
+-    crate::art::decode_icon(include_bytes!("../../assets/icon.png"))
++    crate::art::decode_icon(crate::player::get().icon)
+         .map_err(|e| format!("built-in icon: {e}"))?
+         .ok_or_else(|| "built-in icon: no usable picture".to_string())
+ }
+diff --git a/asi/src/inject.rs b/asi/src/inject.rs
+index da7a0f5..3097271 100644
+--- a/asi/src/inject.rs
++++ b/asi/src/inject.rs
+@@ -507,7 +507,7 @@ pub fn stats() -> String {
+ 
+ // ---- Spotify's own output (runs on the link thread; COM initialized there) ----
+ 
+-fn vol_file() -> std::path::PathBuf { crate::our_dir().join("vi_radio_spotify_volume.txt") }
++fn vol_file() -> std::path::PathBuf { crate::our_dir().join(crate::player::get().volume_file) }
+ 
+ pub(crate) fn spotify_pids() -> Vec<u32> {
+     use windows_sys::Win32::Foundation::CloseHandle;
+@@ -521,7 +521,7 @@ pub(crate) fn spotify_pids() -> Vec<u32> {
+         let mut ok = Process32FirstW(snap, &mut e) != 0;
+         while ok {
+             let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+-            if String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case("Spotify.exe") { out.push(e.th32ProcessID); }
++            if crate::player::is_exe(&String::from_utf16_lossy(&e.szExeFile[..n])) { out.push(e.th32ProcessID); }
+             ok = Process32NextW(snap, &mut e) != 0;
+         }
+         CloseHandle(snap);
+@@ -567,7 +567,7 @@ impl SpotifyVolume {
+         if let (Some(_), Ok(t)) = (&lock, std::fs::read_to_string(vol_file())) {
+             let (v, m) = parse_saved(&t);
+             s.saved = Some((v, m));
+-            log(&format!("inject: Spotify volume was left lowered (crash?); putting back {v:.2}"));
++            log(&format!("inject: {player} volume was left lowered (crash?); putting back {v:.2}", player = crate::player::get().name));
+             // take the file over: an older guard still waiting for Spotify then leaves it alone. Our guard first, so
+             // a crash in between still has one (the old guard until the write, ours after it)
+             spawn_guard();
+@@ -615,7 +615,7 @@ impl SpotifyVolume {
+                     let keep = cur;
+                     // no file = nothing could put the volume back after the game exits: then do not lower at all
+                     if let Err(e) = std::fs::write(vol_file(), saved_line(keep, muted)) {
+-                        if !WRITE_WARNED.swap(true, Ordering::Relaxed) { log(&format!("inject: cannot write the volume file ({e}); Spotify is not lowered")); }
++                        if !WRITE_WARNED.swap(true, Ordering::Relaxed) { log(&format!("inject: cannot write the volume file ({e}); {player} is not lowered", player = crate::player::get().name)); }
+                         return;
+                     }
+                     self.saved = Some((keep, muted));
+@@ -631,7 +631,7 @@ impl SpotifyVolume {
+         if changed {
+             let hold = if playing { HOLD } else { HOLD_PAUSED };
+             HOLD_UNTIL.store((crate::beat::now_s() + hold.as_secs_f64()).to_bits(), Ordering::SeqCst);
+-            log(&format!("inject: Spotify lowered to {V_LOW} (was {:.2}); its audio goes through the game", self.saved.map_or(1.0, |s| s.0)));
++            log(&format!("inject: {player} lowered to {V_LOW} (was {:.2}); its audio goes through the game", self.saved.map_or(1.0, |s| s.0), player = crate::player::get().name));
+             VOL_EVENT.store(1, Ordering::Relaxed);
+             VOL_GEN.fetch_add(1, Ordering::Relaxed);
+         }
+@@ -655,7 +655,7 @@ impl SpotifyVolume {
+         let _ = std::fs::remove_file(vol_file());
+         drop(lock);
+         self.restore_due = None;
+-        log(&format!("inject: Spotify volume back to {v:.2}{} ({} sessions)", if muted { ", muted" } else { "" }, sess.len()));
++        log(&format!("inject: {player} volume back to {v:.2}{} ({} sessions)", if muted { ", muted" } else { "" }, sess.len(), player = crate::player::get().name));
+         VOL_EVENT.store(2, Ordering::Relaxed);
+         VOL_GEN.fetch_add(1, Ordering::Relaxed);
+     }
+@@ -680,7 +680,7 @@ impl Drop for SpotifyVolume {
+             std::thread::sleep(Duration::from_secs(1));
+             self.restore_now();
+         }
+-        if self.saved.is_some() { log("inject: Spotify volume not put back; the exit guard does it when the game exits"); }
++        if self.saved.is_some() { log(&format!("inject: {player} volume not put back; the exit guard does it when the game exits", player = crate::player::get().name)); }
+     }
+ }
+ 
+@@ -879,7 +879,7 @@ pub unsafe extern "system" fn vi_guard(_hwnd: usize, _hinst: usize, cmd: *const
+                     let ok = !sess.is_empty() && put_back(&sess, v, muted);
+                     if ok {
+                         let _ = std::fs::remove_file(vol_file());
+-                        log(&format!("guard: game {pid} exited with Spotify lowered; volume back to {v:.2}"));
++                        log(&format!("guard: game {pid} exited with {player} lowered; volume back to {v:.2}", player = crate::player::get().name));
+                     }
+                     ok
+                 }
+diff --git a/asi/src/lib.rs b/asi/src/lib.rs
+index 3641828..1c7e370 100644
+--- a/asi/src/lib.rs
++++ b/asi/src/lib.rs
+@@ -37,6 +37,7 @@ pub mod files;
+ pub mod art;
+ pub mod update;
+ pub mod pad;
++pub mod player;
+ mod hidpad;
+ 
+ /// The game build every address in this DLL is for: the Xbox Series master build 1.0.2.1 (larp maps it as
+@@ -259,6 +260,7 @@ unsafe extern "system" fn main_thread(_: *mut core::ffi::c_void) -> u32 {
+ 
+ fn start_up() -> u32 { unsafe {
+     log(&format!("vi_radio loaded from {}", our_dir().display()));
++    log(&format!("player: {} ({}; player = spotify | deezer in vi_radio.toml)", player::get().name, player::get().exe));
+     // one active copy per game process
+     let name: Vec<u16> = format!("Local\\vi_radio_{}", std::process::id()).encode_utf16().chain(Some(0)).collect();
+     let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+@@ -325,7 +327,7 @@ fn start_up() -> u32 { unsafe {
+     // the music guard first: self-contained, survives unloads (see silence.rs); covers the old 0x219a62 call-site hook too
+     if let Err(e) = silence::install(base, clone) { log(&format!("silence: {e}")); }
+     retry("patch_ui", 30, 2, || setup::patch_ui(r));
+-    if retry("set_name", 6, 10, || setup::set_name("Spotify")).is_some() { game::set_changed(r); }
++    if retry("set_name", 6, 10, || setup::set_name(player::get().name)).is_some() { game::set_changed(r); }
+     // in-car dancing on our station (fake stream for the dance call sites, see dance.rs)
+     if let Err(e) = dance::install(base, clone) { log(&format!("dance: {e}")); }
+     // item 3: Spotify's audio through the game's wave players (inject.rs; the link lowers Spotify's own output)
+diff --git a/asi/src/link.rs b/asi/src/link.rs
+index d6a1b22..3784522 100644
+--- a/asi/src/link.rs
++++ b/asi/src/link.rs
+@@ -151,7 +151,8 @@ fn run() {
+     unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+     let toml = std::fs::read_to_string(crate::our_dir().join("vi_radio.toml")).unwrap_or_default();
+     let lufs = toml_num(&toml, "local_files_lufs").filter(|v| (-30.0..=-5.0).contains(v)).unwrap_or(-14.0);
+-    let loud = crate::loud::Loud::new(toml_bool(&toml, "normalize_local_files").unwrap_or(true), lufs);
++    // local files: Spotify's (its list of them, its normalization); another player's songs play as it gives them
++    let loud = crate::loud::Loud::new(crate::player::get().spotify && toml_bool(&toml, "normalize_local_files").unwrap_or(true), lufs);
+     let mut l = Link { vol: crate::inject::SpotifyVolume::new(), last_stats: Instant::now(), left_at: None, last_want: false,
+                        last_playing: false, mgr: None, next_mgr_try: Instant::now(), ours_playing: false, last_state: String::new(),
+                        last_song: (String::new(), String::new()), last_err: String::new(),
+@@ -162,12 +163,12 @@ fn run() {
+                        art: crate::art::Art::new(toml_bool(&toml, "album_art").unwrap_or(false)), diag: crate::diag::Diag::new() };
+     if l.loud.is_on() { crate::files::start(l.loud.file_keys()); } // local files measured before they play
+     l.pause_on_start = toml_bool(&toml, "pause_on_start").unwrap_or(true);
+-    if l.pause_on_start { l.start_check = Some(Instant::now() + START_CHECK); } else { log("link: pause_on_start = false: Spotify playing outside the game is left alone"); }
++    if l.pause_on_start { l.start_check = Some(Instant::now() + START_CHECK); } else { log(&format!("link: pause_on_start = false: {player} playing outside the game is left alone", player = crate::player::get().name)); }
+     if toml_bool(&toml, "controller_skip").unwrap_or(true) { crate::pad::start(); } else { log("link: controller_skip = false: no skipping from the controller"); }
+     let world = toml_bool(&toml, "world_radios").unwrap_or(false);
+     WORLD_RADIOS.store(world, Ordering::Relaxed);
+-    log(if world { "link: world_radios = true: radios in the world tuned to the station play Spotify too" }
+-        else { "link: only the player's own radio plays Spotify, also while the game goes on playing it after they get out (world_radios = true adds radios in the world)" });
++    log(&if world { format!("link: world_radios = true: radios in the world tuned to the station play {} too", crate::player::get().name) }
++        else { format!("link: only the player's own radio plays {}, also while the game goes on playing it after they get out (world_radios = true adds radios in the world)", crate::player::get().name) });
+     while !STOP.load(Ordering::SeqCst) {
+         if let Err(e) = l.tick() {
+             let s = format!("{e}");
+@@ -297,10 +298,10 @@ impl Link {
+         let sessions = mgr.GetSessions()?;
+         for i in 0..sessions.Size()? {
+             let s = sessions.GetAt(i)?;
+-            if s.SourceAppUserModelId().map(|id| id.to_string().to_lowercase().contains("spotify")).unwrap_or(false) {
++            if s.SourceAppUserModelId().map(|id| crate::player::is_session(&id.to_string())).unwrap_or(false) {
+                 s.TryPauseAsync()?.join()?;
+                 self.ours_playing = false;
+-                log("link: Spotify paused (unload)");
++                log(&format!("link: {player} paused (unload)", player = crate::player::get().name));
+                 break;
+             }
+         }
+@@ -369,15 +370,15 @@ impl Link {
+         let mut spotify: Option<Session> = None;
+         for i in 0..sessions.Size()? {
+             let s = sessions.GetAt(i)?;
+-            if s.SourceAppUserModelId().map(|id| id.to_string().to_lowercase().contains("spotify")).unwrap_or(false) {
++            if s.SourceAppUserModelId().map(|id| crate::player::is_session(&id.to_string())).unwrap_or(false) {
+                 spotify = Some(s); break;
+             }
+         }
+         let Some(s) = spotify else {
+-            if !skips.is_empty() { log("pad: skip ignored (Spotify is not running)"); }
++            if !skips.is_empty() { log(&format!("pad: skip ignored ({player} is not running)", player = crate::player::get().name)); }
+             self.start_check = None; // not running when the game started: nothing to pause
+             crate::dance::MUSIC.store(false, Ordering::Relaxed);
+-            self.state(format!("ours={want} radio_on={on} spotify=not running"));
++            self.state(format!("ours={want} radio_on={on} {}=not running", crate::player::get().key));
+             return Ok(());
+         };
+         let status = s.GetPlaybackInfo()?.PlaybackStatus()?;
+@@ -389,11 +390,11 @@ impl Link {
+                 self.start_check = None;
+             } else if Instant::now() >= until {
+                 self.start_check = None;
+-                log("link: Spotify was playing when the game started and could not be paused");
++                log(&format!("link: {player} was playing when the game started and could not be paused", player = crate::player::get().name));
+             } else if s.TryPauseAsync()?.join()? {
+                 self.start_check = None;
+                 playing = false;
+-                log("link: Spotify was playing when the game started: paused (pause_on_start = false in vi_radio.toml keeps it playing)");
++                log(&format!("link: {player} was playing when the game started: paused (pause_on_start = false in vi_radio.toml keeps it playing)", player = crate::player::get().name));
+             }
+         }
+         // controller skip (pad.rs): only while our station plays (Spotify playing for anything else is not ours to skip)
+@@ -402,7 +403,7 @@ impl Link {
+             let what = if k == crate::pad::Skip::Next { "next song" } else { "previous song" };
+             // checked right before each skip: the calls above (or an earlier skip) take time, the player can tune away
+             if !crate::pad::fresh(at) { log(&format!("pad: {what} dropped (pressed too long ago)")); continue; }
+-            if !want_now() { log("pad: skip ignored (the game is not playing the Spotify station)"); continue; }
++            if !want_now() { log(&format!("pad: skip ignored (the game is not playing the {player} station)", player = crate::player::get().name)); continue; }
+             sent = true;
+             let op = match k {
+                 crate::pad::Skip::Next => s.TrySkipNextAsync(),
+@@ -420,8 +421,8 @@ impl Link {
+             });
+             match res {
+                 Ok(Some(true)) => log(&format!("link: {what} (controller)")),
+-                Ok(Some(false)) => log(&format!("link: {what} (controller): Spotify refused")),
+-                Ok(None) => log(&format!("link: {what} (controller): no answer from Spotify within 1 s")),
++                Ok(Some(false)) => log(&format!("link: {what} (controller): {player} refused", player = crate::player::get().name)),
++                Ok(None) => log(&format!("link: {what} (controller): no answer from {player} within 1 s", player = crate::player::get().name)),
+                 Err(e) => log(&format!("link: {what} (controller) failed: {e}")),
+             }
+         }
+@@ -443,7 +444,7 @@ impl Link {
+         } else if !want && playing && self.ours_playing && !grace {
+             if self.was_playing && !self.pause_on_start {
+                 self.ours_playing = false; // keeps playing; its volume comes back (SpotifyVolume, 600 ms)
+-                log("link: Spotify handed back playing (it was playing before the station took it)");
++                log(&format!("link: {player} handed back playing (it was playing before the station took it)", player = crate::player::get().name));
+             } else {
+                 s.TryPauseAsync()?.join()?; self.ours_playing = false;
+             }
+@@ -465,6 +466,9 @@ impl Link {
+             let key = crate::loud::key(&title, &artist, &album);
+             self.art.tick(&props, &key);
+             self.loud.tick(&key, &title, None); // reset before a UI Automation search can stall this thread
++            // local files and all the artists come from Spotify's own page and files: another player has only the media
++            // session's artist, and its songs are never taken for local files (they would be turned down)
++            if !crate::player::get().spotify { self.local = Some(false); self.read_since = None; }
+             let was_local = self.local;
+             // a local file? (loud.rs) A streamed song has a track number (0 for local files, seen 2026-12-10) and links
+             // in Spotify's bar; a local file shows there as text. Checked before the artists: a local file has no links.
+@@ -510,8 +514,8 @@ impl Link {
+             self.publish_song(&title, &artist);
+         }
+         let via = if by_radio || !by_game { "" } else if own { " via=own" } else { " via=world" };
+-        self.state(format!("ours={want} radio_on={on}{via}{} spotify={} {title}",
+-            if grace { " (grace)" } else { "" }, status_name(status)));
++        self.state(format!("ours={want} radio_on={on}{via}{} {}={} {title}",
++            if grace { " (grace)" } else { "" }, crate::player::get().key, status_name(status)));
+         Ok(())
+     }
+ }
+@@ -642,7 +646,7 @@ fn toml_num(toml: &str, key: &str) -> Option<f64> {
+ }
+ 
+ /// The value of `key = value` (comments and whitespace dropped, lowercase; the last line with the key wins).
+-fn toml_value(toml: &str, key: &str) -> Option<String> {
++pub(crate) fn toml_value(toml: &str, key: &str) -> Option<String> {
+     toml.lines().rev().find_map(|l| {
+         let l: String = l.split('#').next().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
+         l.strip_prefix(&format!("{}=", key.to_ascii_lowercase())).map(str::to_string)
+diff --git a/asi/src/player.rs b/asi/src/player.rs
+new file mode 100644
+index 0000000..0607107
+--- /dev/null
++++ b/asi/src/player.rs
+@@ -0,0 +1,128 @@
++//! The music app the station plays: Spotify (the default) or Deezer, `player = deezer` in vi_radio.toml.
++//! Both are Chromium desktop apps whose process tree plays the audio and which show up in Windows' media session, so
++//! the station works the same way for each: the session (link.rs) is found by its app id, the audio (beat.rs) and the
++//! volume (inject.rs) by the app's exe. What only Spotify has stays Spotify's: all the artists and the volume slider
++//! from its page (artists.rs, diag.rs) and its local files' loudness (loud.rs, files.rs); with Deezer the wheel shows
++//! the media session's artist and songs play as Deezer gives them.
++//! Read once per process (the game's, or rundll32's for the exit guard): a change takes effect at the next game start.
++use std::sync::OnceLock;
++
++pub struct Player {
++    /// the value of `player` in vi_radio.toml
++    pub key: &'static str,
++    /// shown on the wheel and in the log
++    pub name: &'static str,
++    /// the app's executable; its first process whose parent is not one of them holds the audio
++    pub exe: &'static str,
++    /// lowercase text in the app's media session id (SourceAppUserModelId)
++    pub app_id: &'static str,
++    /// Spotify's own extras: its page (all artists, volume slider) and its local files
++    pub spotify: bool,
++    /// where Spotify's volume, lowered while it plays through the game, is saved (inject.rs, the exit guard)
++    pub volume_file: &'static str,
++    /// the built-in wheel icon (an icon_rgba.bin next to the DLL still overrides it)
++    pub icon: &'static [u8],
++}
++
++pub static SPOTIFY: Player = Player {
++    key: "spotify", name: "Spotify", exe: "Spotify.exe", app_id: "spotify", spotify: true,
++    volume_file: "vi_radio_spotify_volume.txt", icon: include_bytes!("../../assets/icon.png"),
++};
++pub static DEEZER: Player = Player {
++    key: "deezer", name: "Deezer", exe: "Deezer.exe", app_id: "deezer", spotify: false,
++    volume_file: "vi_radio_deezer_volume.txt", icon: include_bytes!("../../assets/icon_deezer.png"),
++};
++pub const ALL: [&Player; 2] = [&SPOTIFY, &DEEZER];
++
++static CHOSEN: OnceLock<&'static Player> = OnceLock::new();
++
++/// The player for this run, from vi_radio.toml next to the DLL.
++pub fn get() -> &'static Player {
++    CHOSEN.get_or_init(|| {
++        let toml = std::fs::read_to_string(crate::our_dir().join("vi_radio.toml")).unwrap_or_default();
++        let (p, bad) = from_toml(&toml);
++        if let Some(v) = bad { crate::log(&format!("player: `player = {v}` is not spotify or deezer; Spotify")); }
++        p
++    })
++}
++
++/// The player `player = ...` names (Spotify when it is missing), and the value if it named none.
++fn from_toml(toml: &str) -> (&'static Player, Option<String>) {
++    match crate::link::toml_value(toml, "player") {
++        None => (&SPOTIFY, None),
++        Some(v) => {
++            let v = v.trim_matches(|c| c == '"' || c == '\'').to_string();
++            match ALL.iter().find(|p| p.key == v) { Some(p) => (p, None), None => (&SPOTIFY, Some(v)) }
++        }
++    }
++}
++
++/// A media session id (SourceAppUserModelId) of this player's app.
++pub fn is_session(app_id: &str) -> bool { app_id.to_lowercase().contains(get().app_id) }
++
++/// An executable name of this player's app.
++pub fn is_exe(name: &str) -> bool { name.eq_ignore_ascii_case(get().exe) }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn chosen_by_the_toml() {
++        assert_eq!(from_toml("").0.key, "spotify");
++        assert_eq!(from_toml("player = deezer").0.key, "deezer");
++        assert_eq!(from_toml("Player = \"Deezer\"  # mine\n").0.key, "deezer");
++        assert_eq!(from_toml("player = deezer\nplayer = spotify").0.key, "spotify"); // the last line wins
++        let (p, bad) = from_toml("player = tidal");
++        assert_eq!((p.key, bad.as_deref()), ("spotify", Some("tidal")));
++    }
++    #[test]
++    fn deezer_ids() {
++        // the Microsoft Store app's id, as Windows' media session gives it
++        assert!("Deezer.62021768415AF_q7m17pa7q8kj0!Deezer.Music".to_lowercase().contains(DEEZER.app_id));
++        assert!(!"SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify".to_lowercase().contains(DEEZER.app_id));
++    }
++}
++
++/// cargo test --lib player::live -- --ignored --nocapture, with the app open and playing a song; VI_RADIO_PLAYER=deezer
++/// for Deezer. Outside the game: the media session the station follows, the process tree its audio comes from, and
++/// that audio captured (a tempo found in it means real music arrived).
++#[cfg(test)]
++mod live {
++    use super::*;
++    use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as Manager;
++    #[test]
++    #[ignore]
++    fn the_app_is_seen_and_heard() {
++        let want = std::env::var("VI_RADIO_PLAYER").unwrap_or_else(|_| "spotify".into());
++        let p = *ALL.iter().find(|p| p.key == want).expect("VI_RADIO_PLAYER: spotify or deezer");
++        let _ = CHOSEN.set(p);
++        assert_eq!(get().key, p.key);
++        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
++        let mgr = Manager::RequestAsync().unwrap().join().unwrap();
++        let sessions = mgr.GetSessions().unwrap();
++        let mut found = None;
++        for i in 0..sessions.Size().unwrap() {
++            let s = sessions.GetAt(i).unwrap();
++            let id = s.SourceAppUserModelId().unwrap().to_string();
++            println!("media session: {id}");
++            if is_session(&id) { found = Some(s); }
++        }
++        let s = found.unwrap_or_else(|| panic!("no {} media session (is it open and playing?)", p.name));
++        let props = s.TryGetMediaPropertiesAsync().unwrap().join().unwrap();
++        println!("{}: {:?}, {} / {} (album {}, track {})", p.name, s.GetPlaybackInfo().unwrap().PlaybackStatus().unwrap(),
++                 props.Title().unwrap(), props.Artist().unwrap(), props.AlbumTitle().unwrap(), props.TrackNumber().unwrap_or(-1));
++        let root = crate::beat::player_root().unwrap_or_else(|| panic!("no {} process", p.exe));
++        println!("{} audio from the process tree of pid {root} ({} processes named so)", p.name, crate::inject::spotify_pids().len());
++        crate::beat::start();
++        let t0 = std::time::Instant::now();
++        while t0.elapsed() < std::time::Duration::from_secs(15) && crate::beat::current().is_none() {
++            std::thread::sleep(std::time::Duration::from_millis(250));
++        }
++        let ready = crate::beat::available();
++        let tempo = crate::beat::current();
++        crate::beat::stop();
++        println!("capture ready {ready}, tempo {tempo:?} after {:.1} s", t0.elapsed().as_secs_f64());
++        assert!(ready, "the process loopback capture did not start");
++        assert!(tempo.is_some(), "no tempo in 15 s: no music captured from {}", p.name);
++    }
++}
+diff --git a/asi/src/setup.rs b/asi/src/setup.rs
+index fb5e3aa..e9083bf 100644
+--- a/asi/src/setup.rs
++++ b/asi/src/setup.rs
+@@ -145,7 +145,7 @@ unsafe fn vault_text_obj(obj: usize) -> Option<usize> {
+     let sp = usize::from_le_bytes(copy::<8>(obj + 8)?);
+     if sp <= 0x10000 { return None; }
+     let s = copy::<10>(sp)?;
+-    (s == *b"The Vault\0" || s.starts_with(b"Spotify")).then_some(obj)
++    (s == *b"The Vault\0" || crate::player::ALL.iter().any(|p| s.starts_with(p.name.as_bytes()))).then_some(obj)
+ }
+ 
+ /// The Vault's text entry is somewhere in memory (a scan: see find_text_scan). For hosts that do not keep it at
+diff --git a/asi/src/update.rs b/asi/src/update.rs
+index d8fd64d..a7d4789 100644
+--- a/asi/src/update.rs
++++ b/asi/src/update.rs
+@@ -346,6 +346,11 @@ fn check_now(dir: &Path, me: &Path, interactive: bool) {
+         log("update: auto_update = off in vi_radio.toml; not checking");
+         return;
+     }
++    // this repository's releases play Spotify only: one of them would take another player's station away
++    if !crate::player::get().spotify {
++        log(&format!("update: player = {}: the releases checked here are Spotify-only; not checking", crate::player::get().key));
++        return;
++    }
+     let st = State::load(dir);
+     match check(dir, me, VERSION, st.skip.as_deref(), m, interactive) {
+         Ok(msg) => log(&format!("update: {msg}")),
+diff --git a/assets/icon_deezer.png b/assets/icon_deezer.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d7968d93cca6af23eb6b40c683b096fced91345
+GIT binary patch
+literal 4569
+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
+
+literal 0
+HcmV?d00001
+
+-- 
+2.55.0.windows.4
+
+
+From 856061f293e30259d7765c13a68af2ede6667e6f Mon Sep 17 00:00:00 2001
+From: SrCapuchino <146996762+SrCapuchino@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:40:58 +0100
+Subject: [PATCH 2/2] Live test: the player's audio sessions
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ asi/src/inject.rs | 2 +-
+ asi/src/player.rs | 5 +++++
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/asi/src/inject.rs b/asi/src/inject.rs
+index 3097271..361edfa 100644
+--- a/asi/src/inject.rs
++++ b/asi/src/inject.rs
+@@ -530,7 +530,7 @@ pub(crate) fn spotify_pids() -> Vec<u32> {
+ }
+ 
+ /// Every audio session of a Spotify process on every active output device.
+-unsafe fn spotify_sessions() -> Vec<ISimpleAudioVolume> {
++pub(crate) unsafe fn spotify_sessions() -> Vec<ISimpleAudioVolume> {
+     let pids = spotify_pids();
+     let mut out = Vec::new();
+     if pids.is_empty() { return out; }
+diff --git a/asi/src/player.rs b/asi/src/player.rs
+index 0607107..551923f 100644
+--- a/asi/src/player.rs
++++ b/asi/src/player.rs
+@@ -113,6 +113,11 @@ mod live {
+                  props.Title().unwrap(), props.Artist().unwrap(), props.AlbumTitle().unwrap(), props.TrackNumber().unwrap_or(-1));
+         let root = crate::beat::player_root().unwrap_or_else(|| panic!("no {} process", p.exe));
+         println!("{} audio from the process tree of pid {root} ({} processes named so)", p.name, crate::inject::spotify_pids().len());
++        // the volume inject.rs lowers while the station plays: read only here
++        let vols = unsafe { crate::inject::spotify_sessions() };
++        let levels: Vec<String> = vols.iter().map(|v| unsafe { v.GetMasterVolume() }.map_or("?".into(), |x| format!("{x:.2}"))).collect();
++        println!("{} audio sessions with a volume: {} [{}]", p.name, vols.len(), levels.join(" "));
++        assert!(!vols.is_empty(), "no audio session of {} to lower", p.exe);
+         crate::beat::start();
+         let t0 = std::time::Instant::now();
+         while t0.elapsed() < std::time::Duration::from_secs(15) && crate::beat::current().is_none() {
+-- 
+2.55.0.windows.4
+

@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.3.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.4.0")]
 
 namespace LarpLauncher
 {
@@ -890,9 +890,16 @@ namespace LarpLauncher
                 Core.Log("fotos=" + d.Photos.Count);
                 foreach (var t in d.Trophies) Core.Log("  " + (t.Done ? "SI " : "no ") + t.Id + " " + t.Have.ToString("0.##") + "/" + t.Need);
                 Core.Log("nuevos=" + d.NewlyUnlocked.Count);
-                var ps = Saves.List(inst).OrderByDescending(x => x.Created).First();
-                int noted = Stats.NoteSaves(inst, ps.Id, ps.Created);
-                Core.Log("OK    cabeceras leidas en juego: " + noted + " nuevas (partida " + ps.Name + ")");
+                var ga = d.GameAchievements;
+                Core.Log("logros del juego=" + ga.Count + ", conseguidos " + ga.Count(t => t.Done) + ": "
+                    + string.Join(", ", ga.Where(t => t.Done || t.Have > 0).Select(t => t.Name + (t.Done ? " (" + t.Got.ToString("s") + ")" : " " + t.Have + " %"))));
+                var ps = Saves.List(inst).OrderByDescending(x => x.Created).FirstOrDefault();
+                if (ps == null) Core.Log("(sin partidas: las cabeceras no se prueban)");
+                else
+                {
+                    int noted = Stats.NoteSaves(inst, ps.Id, ps.Created);
+                    Core.Log("OK    cabeceras leidas en juego: " + noted + " nuevas (partida " + ps.Name + ")");
+                }
                 var d2 = Stats.Refresh(inst, launcherLog, true, null, () => 0, true);
                 Core.Log((d2.NewlyUnlocked.Count == 0 && d2.Plays.Count == d.Plays.Count && d2.Photos.Count == d.Photos.Count ? "OK    " : "FALLO ") + "segunda pasada igual (nuevos=" + d2.NewlyUnlocked.Count + ")");
                 Stats.Record(inst, launcherLog, new PlayRecord { Start = DateTime.Now.AddHours(-3.5), End = DateTime.Now, SetId = "x", SetName = "Prueba", Target = 30, AvgFps = 30, LowFps = 29, PlaySec = 3600, Compiled = true });
@@ -903,9 +910,9 @@ namespace LarpLauncher
             catch (Exception e) { Core.Log("ERROR " + e); return 1; }
         }
 
-        // --prueba-mods <inst> <log> [carpeta del pack de logros]: con la carpeta, el pack se copia de ahí en vez de
-        // descargarlo (antes de publicar la versión, sus enlaces aún no existen).
-        static int ModsTest(string inst, string log, string logrosPack)
+        // --prueba-mods <inst> <log> [carpeta mods del repo]: con ella, lo que aloja el repo (el pack de logros, la radio
+        // con Deezer) se copia de ahí en vez de descargarlo (antes de publicar la versión, sus enlaces aún no existen).
+        static int ModsTest(string inst, string log, string repoMods)
         {
             Core.LogSink = s => File.AppendAllText(log, s + "\r\n");
             Func<string, string> bin = f => Path.Combine(Core.EngineDir(inst), f);
@@ -945,13 +952,13 @@ namespace LarpLauncher
                 // Logros: el DLL va a motor\mods y su pack en español a motor\mods\achievements.
                 var lg = Mods.Catalog(inst).Mods.First(x => x.Id == "logros");
                 check(lg.SettingsAtStart && lg.Files.Count == 5 && lg.Files.Count(f => f.To.StartsWith("bin/mods/achievements/")) == 4, "logros: DLL y 4 archivos del pack");
-                if (logrosPack == null) Mods.Download(inst, lg, (t, p) => { });
+                if (repoMods == null) Mods.Download(inst, lg, (t, p) => { });
                 else
                 {
                     string md = Path.Combine(Mods.Dir(inst), "logros");
                     Directory.CreateDirectory(md);
                     foreach (var f in lg.Files)
-                        if (f.To.StartsWith("bin/mods/achievements/")) File.Copy(Path.Combine(logrosPack, f.Name), Path.Combine(md, f.Name), true);
+                        if (f.To.StartsWith("bin/mods/achievements/")) File.Copy(Path.Combine(repoMods, "logros-es", f.Name), Path.Combine(md, f.Name), true);
                         else Core.Download(f.Url, Path.Combine(md, f.Name), f.Size, (a, b) => { });
                 }
                 foreach (var f in lg.Files)
@@ -981,6 +988,25 @@ namespace LarpLauncher
                 Mods.Remove(inst, rs);
                 Mods.Apply(inst);
                 check(!File.Exists(bin(@"mods\vi_radio.asi")) && !File.Exists(bin(@"mods\vi_radio.toml")), "radio: quitado");
+
+                // Radio Deezer: el mismo archivo con player = deezer fijo; no va a la vez que Radio Spotify.
+                var rd = Mods.Catalog(inst).Mods.First(x => x.Id == "radio-deezer");
+                if (repoMods == null) Mods.Download(inst, rd, (t, p) => { });
+                else
+                {
+                    string md = Path.Combine(Mods.Dir(inst), "radio-deezer");
+                    Directory.CreateDirectory(md);
+                    File.Copy(Path.Combine(repoMods, "radio-deezer", "vi_radio.asi"), Path.Combine(md, "vi_radio.asi"), true);
+                }
+                check(Core.Sha256Of(Path.Combine(Mods.Dir(inst), "radio-deezer", "vi_radio.asi")) == rd.Files[0].Sha256, "deezer: SHA-256 del catálogo = vi_radio.asi");
+                Mods.Enable(inst, rd);
+                w = Mods.Apply(inst);
+                check(w.Count == 0 && Core.Sha256Of(bin(@"mods\vi_radio.asi")) == rd.Files[0].Sha256 && toml().Contains("player = deezer") && toml().Contains("auto_update = off"),
+                    "deezer: puesto motor\\mods\\vi_radio.asi con player = deezer y auto_update = off");
+                check(Mods.Clash(inst, rs) == rd, "deezer: Radio Spotify choca con él");
+                Mods.Remove(inst, rd);
+                Mods.Apply(inst);
+                check(!File.Exists(bin(@"mods\vi_radio.asi")) && !File.Exists(bin(@"mods\vi_radio.toml")), "deezer: quitado");
                 Core.Log("TODO BIEN");
                 return 0;
             }
