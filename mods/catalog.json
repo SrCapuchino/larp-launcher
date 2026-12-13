@@ -1,5 +1,5 @@
 {
-  "Version": 2,
+  "Version": 3,
   "Mods": [
     {
       "Id": "mandy-love",
@@ -85,25 +85,25 @@
           "Size": 2529792
         },
         {
-          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/list.tsv",
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/d6b21f5d8794e7bb84db691d012bd2af90785850/mods/logros-es/list.tsv",
           "To": "bin/mods/achievements/list.tsv",
           "Sha256": "55e8bebc0bdc36c260d127a27a5bc9dba6738a3091ae538c363526448a3e806f",
           "Size": 273
         },
         {
-          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/names.es.tsv",
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/d6b21f5d8794e7bb84db691d012bd2af90785850/mods/logros-es/names.es.tsv",
           "To": "bin/mods/achievements/names.es.tsv",
           "Sha256": "a523e180f94d1688c7df3603895e3f4838615b6cc3314a1a0cc1e2d7308d39f6",
           "Size": 3278
         },
         {
-          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/names.en.tsv",
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/d6b21f5d8794e7bb84db691d012bd2af90785850/mods/logros-es/names.en.tsv",
           "To": "bin/mods/achievements/names.en.tsv",
           "Sha256": "e3e9af50095bc21a4bb499ad9248371c75c8f82ce0c324954bfd60b475a6ef6e",
           "Size": 2793
         },
         {
-          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/pack.ini",
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/d6b21f5d8794e7bb84db691d012bd2af90785850/mods/logros-es/pack.ini",
           "To": "bin/mods/achievements/pack.ini",
           "Sha256": "540bdded7f10545b1ad51d003951e5b6058faeb4163e0d3db7aa1a01e234f28d",
           "Size": 93
