@@ -32,6 +32,10 @@ namespace LarpLauncher
         public List<ModChoice> Choices { get; set; }
     }
 
+    // Un ajuste que el launcher deja siempre así, como apagar la actualización propia de un mod (los archivos los pone
+    // el launcher, y solo la versión revisada).
+    class ModFixed { public string Key { get; set; } public string Value { get; set; } }
+
     class ModFileDef
     {
         public string Url { get; set; }
@@ -58,12 +62,14 @@ namespace LarpLauncher
         public string ConfigFile { get; set; }  // como To
         public string LogFile { get; set; }
         public string LogOk { get; set; }       // texto del registro del mod que dice que se cargó bien
+        public bool SettingsAtStart { get; set; } // el mod lee sus ajustes solo al arrancar el juego
         public string OffKey { get; set; }      // clave del ini que lo apaga sin quitarlo
         public string OffValue { get; set; }
         public string OnValue { get; set; }
         public string MinLauncher { get; set; }
         public List<ModFileDef> Files { get; set; }
         public List<ModSetting> Settings { get; set; }
+        public List<ModFixed> Fixed { get; set; }
 
         public bool TooNew { get { System.Version v; return MinLauncher != null && System.Version.TryParse(MinLauncher, out v) && v > Core.OwnVersion; } }
     }
@@ -110,6 +116,8 @@ namespace LarpLauncher
                         throw new Exception(m.Id + ": destino no permitido: " + f.To);
                 }
                 if (m.Settings == null) m.Settings = new List<ModSetting>();
+                if (m.Fixed == null) m.Fixed = new List<ModFixed>();
+                if (m.Fixed.Count > 0 && m.ConfigFile == null) throw new Exception(m.Id + ": ajustes fijos sin archivo de ajustes");
             }
             return c;
         }
@@ -295,7 +303,7 @@ namespace LarpLauncher
                 string abs = Abs(inst, kv.Key);
                 try
                 {
-                    if (File.Exists(abs) && Core.Sha256Of(abs) == kv.Value) { File.Delete(abs); Core.Log("Mods: quitado " + Shown(kv.Key)); }
+                    if (File.Exists(abs) && Core.Sha256Of(abs) == kv.Value) { File.Delete(abs); Core.Log("Mods: quitado " + Shown(kv.Key)); DropEmptyDirs(inst, abs); }
                     else if (File.Exists(abs)) warn.Add(Shown(kv.Key) + " ha cambiado desde que lo puso el launcher: lo dejo como está.");
                     placed.Remove(kv.Key);
                 }
@@ -327,7 +335,26 @@ namespace LarpLauncher
                 catch (Exception e) { warn.Add("No he podido poner " + m.Name + " (" + Shown(kv.Key) + "): " + e.Message + (e is UnauthorizedAccessException || e is IOException ? " Puede que el antivirus lo esté bloqueando." : "")); }
             }
             WritePlaced(inst, placed);
+
+            // Los ajustes fijos de los que van a cargarse.
+            foreach (var m in cat.Mods.Where(x => x.Fixed.Count > 0 && (StateOf(inst, x) == ModState.On || StateOf(inst, x) == ModState.Removing)))
+                try { PinFixed(inst, m); }
+                catch (Exception e) { warn.Add("No he podido escribir los ajustes de " + m.Name + " (" + Shown(m.ConfigFile) + "): " + e.Message); }
             return warn;
+        }
+
+        // Tras quitar un archivo, borra las carpetas que se quedan vacías (como motor\mods\achievements), sin pasar de la del motor.
+        static void DropEmptyDirs(string inst, string file)
+        {
+            string top = Path.GetFullPath(Core.EngineDir(inst)).TrimEnd('\\');
+            string d = Path.GetDirectoryName(Path.GetFullPath(file));
+            string keep = Path.Combine(top, "mods");   // la de VODKA se queda aunque esté vacía
+            while (d != null && d.StartsWith(top + "\\", StringComparison.OrdinalIgnoreCase) && !d.Equals(keep, StringComparison.OrdinalIgnoreCase)
+                   && Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any())
+            {
+                Directory.Delete(d);
+                d = Path.GetDirectoryName(d);
+            }
         }
 
         // ---------- activar y quitar ----------
@@ -337,6 +364,16 @@ namespace LarpLauncher
             var mine = new HashSet<string>(m.Files.Select(f => f.To.Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
             return Catalog(inst).Mods.FirstOrDefault(o => o.Id != m.Id && (StateOf(inst, o) == ModState.On || StateOf(inst, o) == ModState.Removing)
                 && o.Files.Any(f => mine.Contains(f.To.Replace('\\', '/'))));
+        }
+
+        static void PinFixed(string inst, ModDef m)
+        {
+            foreach (var fx in m.Fixed)
+                if (ReadSetting(inst, m, fx.Key) != fx.Value.ToLowerInvariant())
+                {
+                    SetSetting(inst, m, fx.Key, fx.Value);
+                    Core.Log("Mods: " + m.Name + ": " + fx.Key + " = " + fx.Value + " (fijo)");
+                }
         }
 
         public static void Enable(string inst, ModDef m)
@@ -375,25 +412,31 @@ namespace LarpLauncher
         // ---------- ajustes del mod (su .ini, línea a línea) ----------
         static bool ConfigExists(string inst, ModDef m) { return m.ConfigFile != null && File.Exists(Abs(inst, m.ConfigFile)); }
 
-        public static string GetSetting(string inst, ModDef m, ModSetting s)
+        public static string GetSetting(string inst, ModDef m, ModSetting s) { return ReadSetting(inst, m, s.Key) ?? s.Default; }
+
+        // Comentarios con ; (ini) o # (toml); la última línea con la clave es la que vale. null si no está.
+        static string Bare(string line) { return line.Split(';', '#')[0].Trim(); }
+
+        static string ReadSetting(string inst, ModDef m, string key)
         {
-            if (m.ConfigFile == null) return s.Default;
+            if (m.ConfigFile == null) return null;
             string p = Abs(inst, m.ConfigFile);
-            if (!File.Exists(p)) return s.Default;
+            if (!File.Exists(p)) return null;
+            string found = null;
             try
             {
                 foreach (string l in File.ReadAllLines(p))
                 {
-                    string t = l.Split(';')[0].Trim();
+                    string t = Bare(l);
                     int eq = t.IndexOf('=');
-                    if (eq > 0 && t.Substring(0, eq).Trim().Equals(s.Key, StringComparison.OrdinalIgnoreCase)) return t.Substring(eq + 1).Trim().ToLowerInvariant();
+                    if (eq > 0 && t.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) found = t.Substring(eq + 1).Trim().Trim('"', '\'').ToLowerInvariant();
                 }
             }
             catch { }
-            return s.Default;
+            return found;
         }
 
-        // Cambia una línea (o la añade). El mod relee el archivo cada segundo, así que vale también con el juego abierto.
+        // Cambia una línea (o la añade). Casi todos los mods releen el archivo cada segundo; los de SettingsAtStart, al arrancar el juego.
         public static void SetSetting(string inst, ModDef m, string key, string value)
         {
             if (m.ConfigFile == null || key == null) return;
@@ -402,7 +445,7 @@ namespace LarpLauncher
             bool done = false;
             for (int i = 0; i < lines.Count; i++)
             {
-                string t = lines[i].Split(';')[0].Trim();
+                string t = Bare(lines[i]);
                 int eq = t.IndexOf('=');
                 if (eq > 0 && t.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) { lines[i] = key + " = " + value; done = true; }
             }

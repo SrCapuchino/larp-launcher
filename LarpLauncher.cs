@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.2.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.3.0")]
 
 namespace LarpLauncher
 {
@@ -657,7 +657,7 @@ namespace LarpLauncher
             if (args.Length >= 3 && args[0] == "--preparar") return Prepare(args);
 
             if (args.Length >= 2 && args[0] == "--icono") return Gui.WriteIcon(args[1]);
-            if (args.Length >= 3 && args[0] == "--prueba-mods") return ModsTest(args[1], args[2]);
+            if (args.Length >= 3 && args[0] == "--prueba-mods") return ModsTest(args[1], args[2], args.Length >= 4 ? args[3] : null);
             if (args.Length >= 3 && args[0] == "--prueba-estadisticas") return StatsTest(args[1], args[2]);
             if (args.Length >= 8 && args[0] == "--prueba-consejos") return AdviceTest(args);
             if (args.Length >= 3 && args[0] == "--prueba-vodka") return VodkaTest(args[1], args[2]);
@@ -903,7 +903,9 @@ namespace LarpLauncher
             catch (Exception e) { Core.Log("ERROR " + e); return 1; }
         }
 
-        static int ModsTest(string inst, string log)
+        // --prueba-mods <inst> <log> [carpeta del pack de logros]: con la carpeta, el pack se copia de ahí en vez de
+        // descargarlo (antes de publicar la versión, sus enlaces aún no existen).
+        static int ModsTest(string inst, string log, string logrosPack)
         {
             Core.LogSink = s => File.AppendAllText(log, s + "\r\n");
             Func<string, string> bin = f => Path.Combine(Core.EngineDir(inst), f);
@@ -939,6 +941,46 @@ namespace LarpLauncher
                 Mods.Remove(inst, m);
                 Mods.Apply(inst);
                 check(File.ReadAllText(bin("winmm.dll")) == "de otro mod", "al quitar no borra el ajeno");
+
+                // Logros: el DLL va a motor\mods y su pack en español a motor\mods\achievements.
+                var lg = Mods.Catalog(inst).Mods.First(x => x.Id == "logros");
+                check(lg.SettingsAtStart && lg.Files.Count == 5 && lg.Files.Count(f => f.To.StartsWith("bin/mods/achievements/")) == 4, "logros: DLL y 4 archivos del pack");
+                if (logrosPack == null) Mods.Download(inst, lg, (t, p) => { });
+                else
+                {
+                    string md = Path.Combine(Mods.Dir(inst), "logros");
+                    Directory.CreateDirectory(md);
+                    foreach (var f in lg.Files)
+                        if (f.To.StartsWith("bin/mods/achievements/")) File.Copy(Path.Combine(logrosPack, f.Name), Path.Combine(md, f.Name), true);
+                        else Core.Download(f.Url, Path.Combine(md, f.Name), f.Size, (a, b) => { });
+                }
+                foreach (var f in lg.Files)
+                    check(Core.Sha256Of(Path.Combine(Mods.Dir(inst), "logros", f.Name)) == f.Sha256, "logros: SHA-256 del catálogo = " + f.Name);
+                Mods.Enable(inst, lg);
+                w = Mods.Apply(inst);
+                check(w.Count == 0 && File.Exists(bin(@"mods\Achievements.dll")) && File.Exists(bin(@"mods\achievements\names.es.tsv")) && File.Exists(bin(@"mods\achievements\list.tsv")),
+                    "logros: puestos motor\\mods\\Achievements.dll y el pack");
+                check(File.ReadAllText(bin(@"mods\achievements\names.es.tsv"), Encoding.UTF8).Contains("3\tPasta de la droga a lo bestia\t"), "logros: nombres en español");
+                Mods.SetSetting(inst, lg, "language", "es");
+                check(Mods.GetSetting(inst, lg, lg.Settings.First(s => s.Key == "language")) == "es" && File.Exists(Path.Combine(Core.HomeDir(inst), @"data\achievements\config.ini")), "logros: ajuste en data\\achievements\\config.ini");
+                Mods.Remove(inst, lg);
+                Mods.Apply(inst);
+                check(!File.Exists(bin(@"mods\Achievements.dll")) && !Directory.Exists(bin(@"mods\achievements")) && Directory.Exists(bin("mods")), "logros: quitado, sin carpeta vacía y motor\\mods sigue");
+
+                // Radio Spotify: va a motor\mods con su vi_radio.toml, y su actualización propia siempre apagada.
+                var rs = Mods.Catalog(inst).Mods.First(x => x.Id == "radio-spotify");
+                Func<string> toml = () => File.ReadAllText(bin(@"mods\vi_radio.toml"));
+                Mods.Download(inst, rs, (t, p) => { });
+                Mods.Enable(inst, rs);
+                w = Mods.Apply(inst);
+                check(w.Count == 0 && Core.Sha256Of(bin(@"mods\vi_radio.asi")) == rs.Files[0].Sha256 && toml().Contains("auto_update = off"), "radio: puesto motor\\mods\\vi_radio.asi y auto_update = off");
+                Mods.SetSetting(inst, rs, "album_art", "true");
+                File.AppendAllText(bin(@"mods\vi_radio.toml"), "auto_update = on # a mano\r\n");
+                Mods.Apply(inst);
+                check(Mods.GetSetting(inst, rs, rs.Settings.First(s => s.Key == "album_art")) == "true" && !toml().Contains("auto_update = on"), "radio: album_art = true y auto_update vuelve a off");
+                Mods.Remove(inst, rs);
+                Mods.Apply(inst);
+                check(!File.Exists(bin(@"mods\vi_radio.asi")) && !File.Exists(bin(@"mods\vi_radio.toml")), "radio: quitado");
                 Core.Log("TODO BIEN");
                 return 0;
             }

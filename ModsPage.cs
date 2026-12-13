@@ -96,7 +96,7 @@ namespace LarpLauncher
                 if (m.Settings.Count > 0)
                 {
                     p.Children.Add(Gui.Gap(Gui.T("Ajustes del mod", "H3", 15), 0, 16, 0, 2));
-                    p.Children.Add(Colored("Se aplican al momento, también con el juego abierto.", "Mist", "Small", 12.5));
+                    p.Children.Add(Colored(m.SettingsAtStart ? "Se aplican la próxima vez que abras el juego." : "Se aplican al momento, también con el juego abierto.", "Mist", "Small", 12.5));
                     foreach (var s in m.Settings)
                     {
                         p.Children.Add(new Border { Height = 1, Background = Gui.B("Line"), Margin = new Thickness(0, 12, 0, 12), Opacity = 0.7 });

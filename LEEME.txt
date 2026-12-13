@@ -58,7 +58,12 @@ GRÁFICOS Y RENDIMIENTO
 MODS
 ----
 Opcionales. En «Mods» pulsa «Instalar y activar»; se ponen al pulsar
-«Jugar». Sus ajustes se cambian ahí mismo, también con el juego abierto.
+«Jugar». Sus ajustes se cambian ahí mismo: unos valen al momento y otros
+la próxima vez que abras el juego (lo pone debajo de «Ajustes del mod»).
+- Mandy Love: juegas la historia con Mandy en lugar de Lucia.
+- Logros: avisos y lista de logros (F11), con los nombres en español.
+- Radio Spotify: una emisora en la rueda de radio con tu Spotify (hace
+  falta la app de Spotify para PC).
 Para quitar uno, pulsa «Quitar» y sigue los pasos: algunos dejan cosas
 en la partida si se quitan de golpe.
 
@@ -68,7 +73,7 @@ Horas jugadas, sesiones, misiones por las que has pasado, las fotos del
 móvil del juego y una vitrina de trofeos del launcher. Las fotos se copian
 a Rampa\estadisticas\fotos para que no se pierdan. Los trofeos son del
 launcher, no de Xbox: los logros de Xbox no se pueden conseguir fuera de
-una consola. El progreso interno del juego (especies, coleccionables, %)
+una consola (el mod «Logros» enseña los que lleva el juego). El progreso interno del juego (especies, coleccionables, %)
 va cifrado en el guardado y no se puede leer.
 
 PARTIDAS

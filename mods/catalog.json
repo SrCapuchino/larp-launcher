@@ -1,5 +1,5 @@
 {
-  "Version": 1,
+  "Version": 2,
   "Mods": [
     {
       "Id": "mandy-love",
@@ -58,6 +58,154 @@
           "Help": "En las escenas en las que Mandy sale como ella misma aparece Lucia, para que no salga dos veces.",
           "Default": "on",
           "Choices": [ { "Value": "on", "Label": "Sí" }, { "Value": "off", "Label": "No" } ]
+        }
+      ]
+    },
+    {
+      "Id": "logros",
+      "Name": "Logros",
+      "Author": "SumoNoir",
+      "Version": "3.1.1",
+      "Summary": "Avisos al conseguir logros, la lista de logros con tu progreso y la lista del 100 % del juego.",
+      "Description": "Cuando consigues un logro sale un aviso con sonido. Con F11 (o LB + RB + abajo en el mando) abres la lista: los que tienes, cuándo los conseguiste y cuánto te falta de los demás, y una pestaña con la lista del 100 % del juego y lo que llevas de cada cosa. Lee lo que el juego ya cuenta de tus logros: no se conecta a nada ni toca tus partidas. Tiene tres estilos (propio, tipo Xbox y tipo PlayStation) y se puede manejar con teclado o mando. Los logros salen en español: el launcher le pone la traducción.",
+      "Page": "https://github.com/Sumo1433/SumoNoir-Achievements",
+      "License": "MIT",
+      "Credits": "SumoNoir Achievements, de SumoNoir. Traducción de los logros al español: Rampa. Los nombres de los logros y sus iconos son de sus dueños.",
+      "AfterEnable": "Carga una partida: el juego le cuenta los logros que ya tienes y los apunta sin avisos. Después, F11 abre la lista.",
+      "ConfigFile": "data/achievements/config.ini",
+      "LogFile": "data/achievements/achievements.log",
+      "LogOk": "reading achievement reports from",
+      "SettingsAtStart": true,
+      "MinLauncher": "2.0.3",
+      "Files": [
+        {
+          "Url": "https://github.com/Sumo1433/SumoNoir-Achievements/releases/download/v3.1.1/Achievements.dll",
+          "To": "bin/mods/Achievements.dll",
+          "Sha256": "ea5b36c716af125cf62c2328c4dce7a9b8b65ffb90ebd865756828fbf2a51958",
+          "Size": 2529792
+        },
+        {
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/list.tsv",
+          "To": "bin/mods/achievements/list.tsv",
+          "Sha256": "55e8bebc0bdc36c260d127a27a5bc9dba6738a3091ae538c363526448a3e806f",
+          "Size": 273
+        },
+        {
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/names.es.tsv",
+          "To": "bin/mods/achievements/names.es.tsv",
+          "Sha256": "a523e180f94d1688c7df3603895e3f4838615b6cc3314a1a0cc1e2d7308d39f6",
+          "Size": 3278
+        },
+        {
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/names.en.tsv",
+          "To": "bin/mods/achievements/names.en.tsv",
+          "Sha256": "e3e9af50095bc21a4bb499ad9248371c75c8f82ce0c324954bfd60b475a6ef6e",
+          "Size": 2793
+        },
+        {
+          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.3/mods/logros-es/pack.ini",
+          "To": "bin/mods/achievements/pack.ini",
+          "Sha256": "540bdded7f10545b1ad51d003951e5b6058faeb4163e0d3db7aa1a01e234f28d",
+          "Size": 93
+        }
+      ],
+      "Settings": [
+        {
+          "Key": "theme",
+          "Label": "Estilo",
+          "Help": "Cómo se ven el aviso y la lista, y cómo suenan.",
+          "Default": "own",
+          "Choices": [ { "Value": "own", "Label": "Propio" }, { "Value": "xbox", "Label": "Tipo Xbox" }, { "Value": "playstation", "Label": "Tipo PlayStation" } ]
+        },
+        {
+          "Key": "language",
+          "Label": "Idioma de los menús",
+          "Help": "El de la lista, los avisos y los nombres de los logros (el launcher le pone la traducción al español).",
+          "Default": "auto",
+          "Choices": [ { "Value": "auto", "Label": "El de Windows" }, { "Value": "es", "Label": "Español" }, { "Value": "en", "Label": "Inglés" } ]
+        },
+        {
+          "Key": "place",
+          "Label": "Dónde sale el aviso",
+          "Default": "auto",
+          "Choices": [ { "Value": "auto", "Label": "El del estilo" }, { "Value": "top", "Label": "Arriba" }, { "Value": "top-right", "Label": "Arriba a la derecha" },
+                       { "Value": "bottom", "Label": "Abajo" }, { "Value": "bottom-right", "Label": "Abajo a la derecha" } ]
+        },
+        {
+          "Key": "sound",
+          "Label": "Sonido del aviso",
+          "Default": "on",
+          "Choices": [ { "Value": "on", "Label": "Sí" }, { "Value": "off", "Label": "No" } ]
+        },
+        {
+          "Key": "volume",
+          "Label": "Volumen del aviso",
+          "Default": "80",
+          "Choices": [ { "Value": "40", "Label": "Bajo" }, { "Value": "60", "Label": "Medio" }, { "Value": "80", "Label": "Alto" }, { "Value": "100", "Label": "Máximo" } ]
+        },
+        {
+          "Key": "hidden",
+          "Label": "Logros secretos",
+          "Help": "Si se ve el nombre de los logros secretos antes de conseguirlos.",
+          "Default": "hide",
+          "Choices": [ { "Value": "hide", "Label": "Ocultos" }, { "Value": "show", "Label": "Verlos" } ]
+        }
+      ]
+    },
+    {
+      "Id": "radio-spotify",
+      "Name": "Radio Spotify",
+      "Author": "c4k3ss",
+      "Version": "0.3.2",
+      "Summary": "Una emisora más en la rueda de radio que pone tu Spotify.",
+      "Description": "Añade la emisora Spotify a la rueda de radio. Suena lo que pongas en la app de Spotify, pero por el audio del propio juego: dentro del coche, con su volumen y sus efectos, y con el nombre de la canción en la rueda. Para pasar de canción, mantén la cruceta a la izquierda y pulsa B (X para volver), o usa las teclas multimedia del teclado. Vale Spotify gratis o Premium.",
+      "Page": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio",
+      "License": "MIT",
+      "Credits": "GTA VI Spotify Radio, de c4k3ss, con aportes de IsraPerez98 y TyuTheSavage. Spotify es una marca de Spotify AB; el mod no es suyo.",
+      "Warning": "Necesita la app de Spotify para PC (no la web) y Windows 11: en Windows 10 no está probado.",
+      "AfterEnable": "Abre la app de Spotify, antes o después del juego, y deja su propio volumen (abajo a la derecha) al 100 %. En el juego, súbete a un coche, abre la rueda de radio y elige Spotify.",
+      "ConfigFile": "bin/mods/vi_radio.toml",
+      "LogFile": "bin/mods/vi_radio.log",
+      "LogOk": "custom station inserted",
+      "SettingsAtStart": true,
+      "MinLauncher": "2.0.3",
+      "Fixed": [ { "Key": "auto_update", "Value": "off" } ],
+      "Files": [
+        {
+          "Url": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.2/vi_radio.asi",
+          "To": "bin/mods/vi_radio.asi",
+          "Sha256": "8510533289918768a911b9487e6780fde51fd7ffdfced9f2191b7fa31a23bcd6",
+          "Size": 1083904
+        }
+      ],
+      "Settings": [
+        {
+          "Key": "controller_skip",
+          "Label": "Pasar canciones con el mando",
+          "Help": "Con la cruceta a la izquierda mantenida: B pasa a la siguiente y X vuelve a la anterior (Círculo y Cuadrado en un DualSense).",
+          "Default": "true",
+          "Choices": [ { "Value": "true", "Label": "Sí" }, { "Value": "false", "Label": "No" } ]
+        },
+        {
+          "Key": "album_art",
+          "Label": "Carátula del disco",
+          "Help": "La carátula de la canción que suena sale como icono de la emisora en la rueda.",
+          "Default": "false",
+          "Choices": [ { "Value": "true", "Label": "Sí" }, { "Value": "false", "Label": "No" } ]
+        },
+        {
+          "Key": "pause_on_start",
+          "Label": "Pausar Spotify al entrar",
+          "Help": "Si Spotify ya sonaba al abrir el juego, se pausa al cargar la partida para que solo suene por la emisora. Si no, sigue sonando en el PC hasta que pones la emisora.",
+          "Default": "true",
+          "Choices": [ { "Value": "true", "Label": "Sí" }, { "Value": "false", "Label": "No" } ]
+        },
+        {
+          "Key": "world_radios",
+          "Label": "Radios de los demás",
+          "Help": "Las radios del mundo (tiendas, otros coches) que pongan la emisora también suenan con tu Spotify. Si no, solo la tuya.",
+          "Default": "false",
+          "Choices": [ { "Value": "true", "Label": "Sí" }, { "Value": "false", "Label": "No" } ]
         }
       ]
     }
