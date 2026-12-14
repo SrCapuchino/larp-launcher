@@ -327,7 +327,8 @@ namespace LarpLauncher
         public class Launch
         {
             public Process Proc;
-            public string Log = "";      // logs\play.log
+            public string Log = "";      // logs\play.log: lo que VODKA escribe en su salida (el resumen del arranque)
+            public string Detail { get { return Log + ".err"; } }   // su registro con hora (fps, memoria, tirones), que va por la de errores
             Task copyOut, copyErr;
             FileStream outFile, errFile;
 
@@ -435,7 +436,8 @@ namespace LarpLauncher
             }
 
             env["LARP_RT"] = "hardware";
-            env["LARP_SUBRENDER_WORKERS"] = "8";
+            // Hilos de dibujado: sin la variable, VODKA (desde la 0.7.3) los ajusta al procesador: 6 con 12 hilos o menos,
+            // 7 con 14 y 8 con 16 o más; antes era 8 sin más. Su launcher pone 8 siempre, que satura los procesadores de 6 núcleos.
             env["LARP_LAZY_PIPELINES"] = "0";
             env["LARP_PERF_OVERLAY"] = "0";
             env["LARP_ULTRAWIDE"] = "0";

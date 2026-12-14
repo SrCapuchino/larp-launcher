@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.6.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.6.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.7.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.7.0")]
 
 namespace LarpLauncher
 {

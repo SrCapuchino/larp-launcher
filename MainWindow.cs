@@ -791,7 +791,7 @@ namespace LarpLauncher
         void PollLive()
         {
             if (launch == null || live == null) return;
-            try { live.FeedFile(launch.Log); } catch { return; }
+            try { live.FeedFile(launch.Detail); } catch { return; }   // las líneas de fps y de preparar gráficos van ahí; al cerrar se juntan al play.log
             var s = live.S;
             var prog = Analysis.CompileProgress(s);
             if (prog != null)
@@ -800,7 +800,7 @@ namespace LarpLauncher
             else if (s.Samples.Count > 0)
             {
                 var x = s.Samples[s.Samples.Count - 1];
-                Status(string.Format(SaveSet.Es, "Jugando: {0:0} fps, gráfica al {1} %, memoria de vídeo {2} de {3}.", x.Fps, x.Busy, Analysis.Mb(x.VramUsed), Analysis.Mb(x.VramBudget)), -1);
+                Status(string.Format(SaveSet.Es, "Jugando: {0:0} fps{1}, memoria de vídeo {2} de {3}.", x.Fps, x.Busy >= 0 ? ", gráfica al " + x.Busy + " %" : "", Analysis.Mb(x.VramUsed), Analysis.Mb(x.VramBudget)), -1);
             }
             UpdateHomeLive();
             PeekSaves();

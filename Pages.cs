@@ -195,7 +195,7 @@ namespace LarpLauncher
                 var figs = Gui.H(Gui.T(lastSession.AvgFps.ToString("0"), "Figure", 30), Gui.Gap(Colored("fps de media", "Mist", "Small", 13), 8, 0, 0, 5));
                 ((FrameworkElement)figs.Children[1]).VerticalAlignment = VerticalAlignment.Bottom;
                 last.Children.Add(figs);
-                last.Children.Add(Gui.Gap(Colored(lastSession.LowFps.ToString("0") + " en los peores momentos, gráfica al " + lastSession.AvgBusy.ToString("0") + " %", "Mist", "Small", 12.5), 0, 2, 0, 10));
+                last.Children.Add(Gui.Gap(Colored(lastSession.LowFps.ToString("0") + " en los peores momentos" + (lastSession.BusyKnown ? ", gráfica al " + lastSession.AvgBusy.ToString("0") + " %" : ""), "Mist", "Small", 12.5), 0, 2, 0, 10));
                 last.Children.Add(Chart(lastSession, 62));
             }
             else if (lastSession != null && Analysis.CompileProgress(lastSession) != null)
@@ -252,7 +252,7 @@ namespace LarpLauncher
             else if (s.Samples.Count > 0)
             {
                 var x = s.Samples[s.Samples.Count - 1];
-                t = string.Format(SaveSet.Es, "Ahora: {0:0} fps, gráfica al {1} %, memoria de vídeo {2} de {3}", x.Fps, x.Busy, Analysis.Mb(x.VramUsed), Analysis.Mb(x.VramBudget));
+                t = string.Format(SaveSet.Es, "Ahora: {0:0} fps{1}, memoria de vídeo {2} de {3}", x.Fps, x.Busy >= 0 ? ", gráfica al " + x.Busy + " %" : "", Analysis.Mb(x.VramUsed), Analysis.Mb(x.VramBudget));
             }
             else t = "Arrancando…";
             homeLive.Text = t;
@@ -627,7 +627,7 @@ namespace LarpLauncher
                     var figs = new UniformGrid { Rows = 1 };
                     figs.Children.Add(Figure(s.AvgFps.ToString("0"), "fps de media"));
                     figs.Children.Add(Figure(s.LowFps.ToString("0"), "fps en los peores momentos"));
-                    figs.Children.Add(Figure(s.AvgBusy.ToString("0") + " %", "de uso de la gráfica"));
+                    figs.Children.Add(s.BusyKnown ? Figure(s.AvgBusy.ToString("0") + " %", "de uso de la gráfica") : Figure("?", "uso de la gráfica: con la generación de fotogramas de DLSS no lo dice"));
                     figs.Children.Add(Figure(Analysis.Mb(s.VramPeak), "de vídeo, de " + Analysis.Mb(s.VramBudget) + " disponibles"));
                     lp.Children.Add(figs);
                     var ch = Chart(s, 120);

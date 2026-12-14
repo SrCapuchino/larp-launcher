@@ -45,7 +45,7 @@ namespace LarpLauncher
     class Sample
     {
         public double Seconds, Fps, Ms;
-        public int Draws, BeingMade, Busy;
+        public int Draws, BeingMade, Busy;     // Busy: % de uso de la gráfica, o -1 si el registro no lo dice
         public int VramUsed, VramBudget, SharedUsed;
         // Parte de los fotogramas lentos de estos 5 s que el juego pasó esperando a la gráfica (Reflex y gpu_wait),
         // o -1 si no hubo fotogramas lentos.
@@ -74,7 +74,10 @@ namespace LarpLauncher
         public TimeSpan PlayTime { get { return TimeSpan.FromSeconds(Play.Count * 5); } }
         public double AvgFps { get { var p = Play; return p.Count == 0 ? 0 : p.Average(s => s.Fps); } }
         public double LowFps { get { var p = Play.Select(s => s.Fps).OrderBy(x => x).ToList(); return p.Count == 0 ? 0 : p[(int)Math.Floor(p.Count * 0.1)]; } }
-        public double AvgBusy { get { var p = Play; return p.Count == 0 ? 0 : p.Average(s => s.Busy); } }
+        // Media del uso de la gráfica, o -1 si en la mayoría de los ratos jugando no se sabe (Reflex por Streamline,
+        // que va con la generación de fotogramas de DLSS, deja «ms on the GPU» a 0).
+        public double AvgBusy { get { var p = Play; var k = p.Where(s => s.Busy >= 0).ToList(); return k.Count == 0 || k.Count * 2 < p.Count ? -1 : k.Average(s => s.Busy); } }
+        public bool BusyKnown { get { return AvgBusy >= 0; } }
         // Media de GpuWait de los ratos jugando que la tienen, o -1.
         public double AvgGpuWait { get { var p = Play.Where(s => s.GpuWait >= 0).ToList(); return p.Count == 0 ? -1 : p.Average(s => s.GpuWait); } }
         public int VramPeak { get { return Samples.Count == 0 ? 0 : Samples.Max(s => s.VramUsed); } }
@@ -245,7 +248,7 @@ namespace LarpLauncher
                         Seconds = (t - first).TotalSeconds,
                         Fps = D(f.Groups[2].Value), Ms = ms,
                         Draws = int.Parse(f.Groups[5].Value), BeingMade = int.Parse(f.Groups[6].Value),
-                        Busy = ms > 0 ? (int)Math.Round(Math.Min(100, 100 * gpu / ms)) : 0,
+                        Busy = ms > 0 && gpu >= 0.05 ? (int)Math.Round(Math.Min(100, 100 * gpu / ms)) : -1,
                         GpuWait = hitchMs > 0 ? Math.Min(1, hitchWaitMs / hitchMs) : -1,
                     };
                     hitchMs = hitchWaitMs = 0;
@@ -363,6 +366,7 @@ namespace LarpLauncher
             // La gráfica marca el paso si va casi llena o si el juego pasa una cuarta parte o más de cada fotograma lento
             // esperándola (con Reflex, la espera no cuenta en «ms on the GPU»).
             bool waitBound = wait >= 0.25;
+            bool busyKnown = busy >= 0;
             bool gpuBound = busy >= 88 || waitBound;
             string gpuLoad = waitBound && busy < 88 ? string.Format("y el juego pasa el {0:0} % de cada fotograma esperando a la gráfica", wait * 100)
                                                     : string.Format("con la gráfica al {0:0} %", busy);
@@ -486,7 +490,17 @@ namespace LarpLauncher
                     list.Add(a);
                 }
             }
-            else if (slow && busy < 75 && !waitBound && vramRatio < 0.93)
+            else if (slow && !busyKnown && !waitBound && vramRatio < 0.93)
+            {
+                // Sin el uso de la gráfica no se puede saber si el límite es ella o el procesador: una prueba que lo dice.
+                var a = new Advice { Title = "Por debajo de tu objetivo",
+                    Detail = string.Format("Media de {0:0} fps de {1}. Con la generación de fotogramas de DLSS, VODKA no dice cuánto trabaja la gráfica, así que no sé si el límite es ella o el procesador. "
+                        + "Prueba esto la próxima vez: si los fps suben, era la gráfica; si no, es el procesador y puedes volver a como estaba.", avg, target) };
+                int i = Array.IndexOf(ModeSteps, mode);
+                if (i >= 0 && i < ModeSteps.Length - 2) a.Changes.Add(new Change("upscaler_mode", ModeSteps[i + 1]));
+                if (a.Changes.Count > 0) list.Add(a);
+            }
+            else if (slow && busyKnown && busy < 75 && !waitBound && vramRatio < 0.93)
             {
                 // (Con la memoria de vídeo llena, la gráfica espera a que le pasen datos: no es el procesador.)
                 // La gráfica espera: el límite es el procesador o la carga de datos.
@@ -503,7 +517,7 @@ namespace LarpLauncher
                 }
                 if (a.Changes.Count > 0) list.Add(a);
             }
-            else if (!slow && busy < 70 && !waitBound && vramRatio < 0.8)
+            else if (!slow && busyKnown && busy < 70 && !waitBound && vramRatio < 0.8)
             {
                 // Sobra potencia: se puede subir calidad.
                 var a = new Advice { Title = "Te sobra potencia",
