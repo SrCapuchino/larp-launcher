@@ -76,6 +76,8 @@ la próxima vez que abras el juego (lo pone debajo de «Ajustes del mod»).
   va a la vez que Radio Spotify).
 - Distancia de dibujado: mantiene más corta la distancia de detalle (el
   juego la vuelve a subir sola) para ganar fps en PCs justos. Nuevo.
+- Modmee (editor de personajes, F5): experimental. Antes de activarlo se
+  copian tus partidas. Puede dejar cambios en la partida aunque lo quites.
 Para quitar uno, pulsa «Quitar» y sigue los pasos: algunos dejan cosas
 en la partida si se quitan de golpe.
 

@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.7.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.8.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.8.0")]
 
 namespace LarpLauncher
 {
@@ -792,6 +792,8 @@ namespace LarpLauncher
                 check(Core.NotesImpact("**Keep your shader cache.** This release invalidates 0% of translated shaders") == ShaderImpact.None, "notas: keep your shader cache");
                 check(Core.NotesImpact("> **One-time shader recompile:** your shader cache will rebuild once after updating") == ShaderImpact.Rebuild, "notas: recompile");
                 check(Core.NotesImpact("triggers a one-time CPU DXIL re-translation and recompiles only the ~5% of pipelines") == ShaderImpact.Rebuild, "notas: re-translation");
+                check(Core.NotesImpact("Upgrading from v0.7.6 triggers a one-time shader translation and pipeline rebuild. Keep your existing cache folder so blobs can be reused.") == ShaderImpact.Rebuild, "notas: rebuild aunque diga keep your cache");
+                check(Core.NotesImpact("Keep your existing shader cache. v0.7.6 preserves cached blobs with zero full shader rebuild.") == ShaderImpact.None, "notas: zero full shader rebuild");
                 check(Core.NotesImpact("Fixed the minimap.") == ShaderImpact.Unknown, "notas: no dicen nada");
 
                 Directory.CreateDirectory(dir);
@@ -1042,6 +1044,33 @@ namespace LarpLauncher
                 Mods.Remove(inst, dd);
                 Mods.Apply(inst);
                 check(!File.Exists(bin(@"mods\distancia.asi")) && !File.Exists(bin(@"mods\distancia.toml")), "distancia: quitado");
+                // Modmee: sale de dos zips (VISE y el editor), copia las partidas antes y respeta vise.ini.
+                var md2 = Mods.Catalog(inst).Mods.First(x => x.Id == "modmee");
+                var set = Saves.Create(inst, "De prueba", "prueba");
+                File.WriteAllText(Path.Combine(set.SavesDir, "guardado"), "progreso");
+                Mods.Download(inst, md2, (t, p) => { });
+                check(Mods.StateOf(inst, md2) == ModState.Off, "modmee: descargado de sus dos zips");
+                Mods.Enable(inst, md2);
+                string copia = Saves.SnapshotDir(inst, "modmee");
+                check(copia != null && File.ReadAllText(Path.Combine(copia, set.Id, "saves", "guardado")) == "progreso", "modmee: partidas copiadas antes de activarlo");
+                var wm = Mods.Apply(inst);
+                check(wm.Count == 0 && md2.Files.All(x => File.Exists(bin(x.To.Substring(4).Replace('/', '\\')))), "modmee: " + md2.Files.Count + " archivos en su sitio " + string.Join(" ", wm));
+                check(File.Exists(bin("xinput1_4.dll")) && File.Exists(bin(@"plugins\modmee_core\modmee_core.dll")), "modmee: cargador y editor");
+                File.AppendAllText(bin("vise.ini"), "hide_cursor = true\r\n");
+                wm = Mods.Apply(inst);
+                check(wm.Count == 0 && File.ReadAllText(bin("vise.ini")).Contains("hide_cursor = true"), "modmee: vise.ini cambiado se respeta, sin avisos");
+                File.WriteAllText(bin(@"plugins\modmee.ini"), "suyo");
+                Mods.Remove(inst, md2);
+                wm = Mods.Apply(inst);
+                check(wm.Count == 0 && !File.Exists(bin("xinput1_4.dll")) && !File.Exists(bin(@"plugins\modmee.asi")) && File.Exists(bin("vodka.exe")), "modmee: quitado " + string.Join(" ", wm));
+                check(File.Exists(bin(@"plugins\modmee.ini")) && File.Exists(Path.Combine(copia, set.Id, "saves", "guardado")), "modmee: sus archivos propios y la copia se quedan");
+
+                // Registros de partidas anteriores.
+                string pl = Path.Combine(Core.LogsDir(inst), "play.log");
+                Directory.CreateDirectory(Core.LogsDir(inst));
+                for (int i = 0; i < 12; i++) { File.WriteAllText(pl, "partida " + i); File.SetLastWriteTime(pl, new DateTime(2026, 1, 1, 10, i, 0)); Core.Launch.KeepOld(pl); }
+                check(Directory.GetFiles(Path.Combine(Core.LogsDir(inst), "anteriores")).Length == 10, "registros: se guardan los 10 últimos");
+
                 Core.Log("TODO BIEN");
                 return 0;
             }

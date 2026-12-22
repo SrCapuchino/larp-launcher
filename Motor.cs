@@ -157,6 +157,9 @@ namespace LarpLauncher
         {
             if (string.IsNullOrEmpty(notes)) return ShaderImpact.Unknown;
             string n = notes.Replace("*", "").Replace("`", "");
+            // «triggers a one-time ... rebuild» manda aunque las notas también digan «keep your cache folder» (v0.7.7).
+            if (Regex.IsMatch(n, @"(triggers a one-time|(?<!no )one-time (shader|cpu))[^.\n]{0,90}(rebuild|recompil|re-?translat)", RegexOptions.IgnoreCase))
+                return ShaderImpact.Rebuild;
             if (Regex.IsMatch(n, @"(\b0\s*%|\bzero\b)[^.\n]{0,80}invalidat|invalidates 0\s*%|keep (your )?(existing )?(settings and )?(shader )?cache|no (settings reset or )?shader cache deletion|cache[^.\n]{0,40}stays? (valid|intact)", RegexOptions.IgnoreCase))
                 return ShaderImpact.None;
             if (Regex.IsMatch(n, @"recompile|rebuil[dt]|re-?translat|translated again|delete (the|your|their) cache", RegexOptions.IgnoreCase))
@@ -335,10 +338,26 @@ namespace LarpLauncher
             internal void Pipe(Process p, string log)
             {
                 Log = log;
+                KeepOld(log);
                 outFile = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
                 errFile = new FileStream(log + ".err", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
                 copyOut = CopyFlushing(p.StandardOutput.BaseStream, outFile);
                 copyErr = CopyFlushing(p.StandardError.BaseStream, errFile);
+            }
+
+            // El registro de las 10 partidas anteriores, en logs\anteriores: cada partida escribe encima de play.log.
+            internal static void KeepOld(string log)
+            {
+                try
+                {
+                    var f = new FileInfo(log);
+                    if (!f.Exists || f.Length == 0) return;
+                    string dir = Path.Combine(f.DirectoryName, "anteriores");
+                    Directory.CreateDirectory(dir);
+                    File.Copy(log, Path.Combine(dir, "play-" + f.LastWriteTime.ToString("yyyyMMdd-HHmmss") + ".log"), true);
+                    foreach (string old in Directory.GetFiles(dir, "play-*.log").OrderByDescending(x => x, StringComparer.Ordinal).Skip(10)) File.Delete(old);
+                }
+                catch (Exception e) { Core.Log("No pude guardar el registro anterior: " + e.Message); }
             }
 
             // Copia y vuelca a disco a cada trozo, para que el launcher pueda leer el registro mientras se juega.

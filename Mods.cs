@@ -14,6 +14,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -43,6 +44,12 @@ namespace LarpLauncher
         public string Sha256 { get; set; }
         public long Size { get; set; }
         public string Name { get { return To.Replace('\\', '/').Split('/').Last(); } }
+        public string Entry { get; set; }       // si está, Url es un .zip y este es el archivo que se saca de él
+        public string ZipSha256 { get; set; }
+        public long ZipSize { get; set; }
+        public bool Keep { get; set; }          // ajustes que el mod o el jugador cambian: se ponen solo si no están
+        // Nombre de la copia en Rampa\mods\<id>: los de un zip conservan sus carpetas (puede haber nombres repetidos).
+        public string Local { get { return Entry == null ? Name : To.Replace('/', '\\'); } }
     }
 
     class ModDef
@@ -62,6 +69,7 @@ namespace LarpLauncher
         public string ConfigFile { get; set; }  // como To
         public string LogFile { get; set; }
         public string LogOk { get; set; }       // texto del registro del mod que dice que se cargó bien
+        public bool BackupSaves { get; set; }    // copia de todas las partidas antes de activarlo
         public bool SettingsAtStart { get; set; } // el mod lee sus ajustes solo al arrancar el juego
         public string OffKey { get; set; }      // clave del ini que lo apaga sin quitarlo
         public string OffValue { get; set; }
@@ -110,6 +118,7 @@ namespace LarpLauncher
                 foreach (var f in m.Files)
                 {
                     if (string.IsNullOrEmpty(f.Sha256) || !Regex.IsMatch(f.Sha256, "^[0-9a-f]{64}$")) throw new Exception(m.Id + ": falta el SHA-256 de " + f.To);
+                    if (f.Entry != null && (string.IsNullOrEmpty(f.ZipSha256) || !Regex.IsMatch(f.ZipSha256, "^[0-9a-f]{64}$"))) throw new Exception(m.Id + ": falta el SHA-256 del zip de " + f.To);
                     if (!f.Url.StartsWith("https://")) throw new Exception(m.Id + ": solo descargas https");
                     string to = f.To.Replace('\\', '/');
                     if (to.Contains("..") || to.StartsWith("/") || to.Contains(":") || to.StartsWith("mods/") || to.StartsWith("data/") || to.StartsWith("partidas/"))
@@ -211,7 +220,7 @@ namespace LarpLauncher
 
         public static bool Downloaded(string inst, ModDef m)
         {
-            return m.Files.All(f => File.Exists(Path.Combine(ModDir(inst, m), f.Name)));
+            return m.Files.All(f => File.Exists(Path.Combine(ModDir(inst, m), f.Local)));
         }
 
         // La versión descargada no es la del catálogo.
@@ -234,17 +243,40 @@ namespace LarpLauncher
             string tmp = dir + ".descarga";
             if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
             Directory.CreateDirectory(tmp);
-            foreach (var f in m.Files)
+            try
             {
-                string dest = Path.Combine(tmp, f.Name);
-                Core.Download(f.Url, dest, f.Size, (done, total) =>
-                    progress("Descargando " + m.Name + ": " + (done / 1024) + " de " + (total / 1024) + " KB", total > 0 ? (int)(done * 100 / total) : -1));
-                string got = Core.Sha256Of(dest);
-                if (got != f.Sha256)
+                foreach (var f in m.Files.Where(x => x.Entry == null))
                 {
-                    Directory.Delete(tmp, true);
-                    throw new Exception("El archivo descargado de " + m.Name + " (" + f.Name + ") no es el que se revisó: su SHA-256 no coincide. No se instala.");
+                    string dest = Path.Combine(tmp, f.Local);
+                    Fetch(m, f.Url, dest, f.Size, progress);
+                    Verify(m, f.Name, dest, f.Sha256);
                 }
+                // Los que vienen en un zip: se baja una vez, se comprueba y se saca de él solo lo del catálogo.
+                int n = 0;
+                foreach (var g in m.Files.Where(x => x.Entry != null).GroupBy(x => x.Url))
+                {
+                    string zip = Path.Combine(tmp, "_paquete" + (n++) + ".zip");
+                    var first = g.First();
+                    Fetch(m, g.Key, zip, first.ZipSize, progress);
+                    Verify(m, Path.GetFileName(new Uri(g.Key).LocalPath), zip, first.ZipSha256);
+                    progress("Descomprimiendo " + m.Name + "...", -1);
+                    using (var z = ZipFile.OpenRead(zip))
+                        foreach (var f in g)
+                        {
+                            var e = z.GetEntry(f.Entry);
+                            if (e == null) throw new Exception("El paquete de " + m.Name + " no trae " + f.Entry + ". No se instala.");
+                            string dest = Path.Combine(tmp, f.Local);
+                            Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                            e.ExtractToFile(dest, true);
+                            Verify(m, f.Name, dest, f.Sha256);
+                        }
+                    File.Delete(zip);
+                }
+            }
+            catch
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+                throw;
             }
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
             Directory.Move(tmp, dir);
@@ -253,6 +285,18 @@ namespace LarpLauncher
             if (!st.ContainsKey(m.Id)) st[m.Id] = "off";
             WriteState(inst, st);
             Core.Log("Mod descargado: " + m.Name + " " + m.Version);
+        }
+
+        static void Fetch(ModDef m, string url, string dest, long size, Action<string, int> progress)
+        {
+            Core.Download(url, dest, size, (done, total) =>
+                progress("Descargando " + m.Name + ": " + (done / 1024) + " de " + (total / 1024) + " KB", total > 0 ? (int)(done * 100 / total) : -1));
+        }
+
+        static void Verify(ModDef m, string name, string file, string sha)
+        {
+            if (Core.Sha256Of(file) != sha)
+                throw new Exception("El archivo descargado de " + m.Name + " (" + name + ") no es el que se revisó: su SHA-256 no coincide. No se instala.");
         }
 
         // ---------- archivos puestos ----------
@@ -296,6 +340,8 @@ namespace LarpLauncher
                 }
             }
 
+            var keep = new HashSet<string>(cat.Mods.SelectMany(m => m.Files).Where(f => f.Keep).Select(f => f.To.Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
+
             // Quitar lo que ya no toca.
             foreach (var kv in placed.ToList())
             {
@@ -304,7 +350,7 @@ namespace LarpLauncher
                 try
                 {
                     if (File.Exists(abs) && Core.Sha256Of(abs) == kv.Value) { File.Delete(abs); Core.Log("Mods: quitado " + Shown(kv.Key)); DropEmptyDirs(inst, abs); }
-                    else if (File.Exists(abs)) warn.Add(Shown(kv.Key) + " ha cambiado desde que lo puso el launcher: lo dejo como está.");
+                    else if (File.Exists(abs) && !keep.Contains(kv.Key)) warn.Add(Shown(kv.Key) + " ha cambiado desde que lo puso el launcher: lo dejo como está.");
                     placed.Remove(kv.Key);
                 }
                 catch (Exception e) { warn.Add("No he podido quitar " + Shown(kv.Key) + ": " + e.Message); }
@@ -314,11 +360,12 @@ namespace LarpLauncher
             foreach (var kv in want)
             {
                 var m = kv.Value.Item1; var f = kv.Value.Item2;
-                string src = Path.Combine(ModDir(inst, m), f.Name), abs = Abs(inst, kv.Key);
+                string src = Path.Combine(ModDir(inst, m), f.Local), abs = Abs(inst, kv.Key);
                 try
                 {
                     string srcSha = Core.Sha256Of(src);
                     if (srcSha != f.Sha256 && !(UpdateAvailable(inst, m))) { warn.Add(m.Name + ": su copia en Rampa\\mods ha cambiado; vuelve a activarlo para descargarlo de nuevo."); continue; }
+                    if (f.Keep && File.Exists(abs)) continue;
                     if (File.Exists(abs))
                     {
                         string now = Core.Sha256Of(abs);
@@ -378,6 +425,7 @@ namespace LarpLauncher
 
         public static void Enable(string inst, ModDef m)
         {
+            if (m.BackupSaves) Saves.Snapshot(inst, m.Id);
             SetState(inst, m, "on");
             if (m.OffKey != null && ConfigExists(inst, m)) SetSetting(inst, m, m.OffKey, m.OnValue ?? "on");
             Core.Log("Mod activado: " + m.Name);

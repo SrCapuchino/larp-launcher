@@ -260,6 +260,24 @@ namespace LarpLauncher
             foreach (string d in all.Skip(KeepBackups)) try { Directory.Delete(d, true); } catch { }
         }
 
+        // Copia de TODAS las partidas antes de un mod que puede dejar rastro en el guardado. No rota: no se borra sola.
+        public static string SnapshotDir(string inst, string label)
+        {
+            return Directory.Exists(Root(inst)) ? Directory.GetDirectories(Root(inst), "_antes-de-" + label + "-*").OrderByDescending(d => d, StringComparer.Ordinal).FirstOrDefault() : null;
+        }
+
+        public static void Snapshot(string inst, string label)
+        {
+            var sets = List(inst);
+            string data = DataSaves(inst);
+            if (CountFiles(data) == 0 && sets.All(s => CountFiles(s.SavesDir) == 0)) return;
+            string dir = Path.Combine(Root(inst), "_antes-de-" + label + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            if (CountFiles(data) > 0) CopyDir(data, Path.Combine(dir, "en-el-juego"));
+            foreach (var s in sets) if (CountFiles(s.SavesDir) > 0) CopyDir(s.Dir, Path.Combine(dir, Path.GetFileName(s.Dir)));
+            File.WriteAllText(Path.Combine(dir, "de-que-partida.txt"), ActiveId(inst));
+            Core.Log("Partidas: copia antes de " + label + " en " + dir);
+        }
+
         // ---- operaciones ----
         public static SaveSet Create(string inst, string name, string origin)
         {

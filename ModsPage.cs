@@ -118,6 +118,10 @@ namespace LarpLauncher
                 p.Children.Add(now);
             }
 
+            string copy = m.BackupSaves ? Saves.SnapshotDir(inst, m.Id) : null;
+            if (copy != null)
+                p.Children.Add(Gui.Gap(Colored("Tus partidas de antes de activarlo están guardadas aparte.", "Mist", "Small", 12.5), 0, 14, 0, 0));
+
             // Enlaces y créditos.
             var links = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
             var page = Gui.Btn("Página del mod", "BtnGhost", () => OpenUrl(m.Page));
@@ -129,6 +133,12 @@ namespace LarpLauncher
                 {
                     try { Process.Start("notepad.exe", "\"" + log + "\""); } catch (Exception e) { Info("No se ha podido abrir", e.Message); }
                 }));
+            if (copy != null)
+            {
+                var open = Gui.Btn("Ver la copia de partidas", "BtnGhost", () => OpenUrl(copy));
+                open.Margin = new Thickness(8, 0, 0, 0);
+                links.Children.Add(open);
+            }
             p.Children.Add(links);
             if (!string.IsNullOrEmpty(m.Credits))
                 p.Children.Add(Gui.Gap(Colored(m.Credits + (m.License != null ? " Licencia " + m.License + "." : ""), "Dim", "Small", 12), 0, 8, 0, 0));
@@ -241,6 +251,11 @@ namespace LarpLauncher
             }
             else
             {
+                if (Mods.EverLoaded(inst, m) && !string.IsNullOrEmpty(m.RemoveSteps))
+                {
+                    if (Confirm("Quitar " + m.Name, m.RemoveSteps, "Quitar", "Cancelar")) ModFinishRemove(m, false);
+                    return;
+                }
                 if (!Confirm("Quitar " + m.Name, "No lo has usado en ninguna partida, así que se quita sin más. Puedes volver a activarlo cuando quieras.", "Quitar", "Cancelar")) return;
                 ModFinishRemove(m, false);
                 return;

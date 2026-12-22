@@ -1,5 +1,5 @@
 {
-  "Version": 5,
+  "Version": 6,
   "Mods": [
     {
       "Id": "mandy-love",
@@ -372,6 +372,216 @@
               "Label": "Solo mirar"
             }
           ]
+        }
+      ]
+    },
+    {
+      "Id": "modmee",
+      "Name": "Modmee (editor de personajes)",
+      "Author": "Modmee",
+      "Version": "0.41.2",
+      "Summary": "Cambia el cuerpo, la cara, el pelo y la ropa de tu personaje desde el juego, con F5.",
+      "Description": "Experimental. Con F5 (en el mando, mantén RB y pulsa la cruceta a la derecha) se abre el editor en mundo libre: cuerpo, tamaño, piel, peinados, maquillaje, tatuajes, ropa y looks completos de otros adultos del juego. Se instala junto con VISE 0.9.5, el cargador de mods que necesita, sin su menú de trucos.",
+      "Page": "https://github.com/Modmee/modmee-character-editor",
+      "License": "GPL-3.0",
+      "Credits": "Modmee Character Editor, de Modmee. VISE, de letilav0 (licencia MIT).",
+      "Warning": "Puede dejar cambios en tu partida que siguen ahí aunque quites el mod. Antes de activarlo se copian todas tus partidas. Con Mandy Love no está probado: los dos cambian a Lucia.",
+      "AfterEnable": "Carga tu partida y pulsa F5 caminando por el mundo, fuera de misiones. Antes de guardar encima de tu partida, comprueba que el personaje se ve bien.",
+      "RemoveSteps": "Si has cambiado a tu personaje, antes de quitarlo abre F5, pulsa RESET (volver al original) y guarda la partida. Si lo quitas sin hacerlo, puede que el cambio se quede.",
+      "LogFile": "bin/vise.log",
+      "LogOk": "core loaded, init=0",
+      "BackupSaves": true,
+      "MinLauncher": "2.0.8",
+      "Files": [
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/xinput1_4.dll",
+          "To": "bin/xinput1_4.dll",
+          "Sha256": "ccc77abc8a6218f569892cdd03187a24827c39c20e79e6403f654e48fbc9dfdd",
+          "Size": 147968,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/vise_core.dll",
+          "To": "bin/vise_core.dll",
+          "Sha256": "e6be3dd322d589592863e6fe5fc70bd42a1553fd83cb18dc6ecc103776349cf3",
+          "Size": 3909120,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/ViceHook.dll",
+          "To": "bin/ViceHook.dll",
+          "Sha256": "4dca0b91e0b6816043ae2f21292849ba566f6afbcfdd2ffd352b56145a00de35",
+          "Size": 646144,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/vise.ini",
+          "To": "bin/vise.ini",
+          "Sha256": "14b46c519083fa5dde953a7998ab5bbb3a5c414c7d30ee0aa3063716c99a9a44",
+          "Size": 170,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554,
+          "Keep": true
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/vise-bundle.json",
+          "To": "bin/vise-bundle.json",
+          "Sha256": "c624998bff053c72b5c1cdd37fe5f2a414f465e8f07f9034e641e5afda9b9748",
+          "Size": 672,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/profiles/1.0.2.1.json",
+          "To": "bin/profiles/1.0.2.1.json",
+          "Sha256": "4716aff968e8541f5920d983673c901961a6a1db96353110e928ff70d6bdfa22",
+          "Size": 16974,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/profiles/natives.1.0.2.1.json",
+          "To": "bin/profiles/natives.1.0.2.1.json",
+          "Sha256": "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd",
+          "Size": 910645,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/licenses/VISE.txt",
+          "To": "bin/licenses/VISE.txt",
+          "Sha256": "f2abfc0f7f7168ffc35149304d20099c85cbe78c48bd64dd51b91775611e0c15",
+          "Size": 1086,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/licenses/vicehook.txt",
+          "To": "bin/licenses/vicehook.txt",
+          "Sha256": "1ba47b69dcb204cbc3471b184aedb20ef7c903fa9dae8d0b449a8246bd106868",
+          "Size": 1197,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip",
+          "Entry": "VISE-Runner-Bundle-0.9.5-windows-x64/licenses/Luau.txt",
+          "To": "bin/licenses/Luau.txt",
+          "Sha256": "c7c6f287cc2594eec205aac1a5561d2a9d12c375483aff6b32f379da99544f84",
+          "Size": 1124,
+          "ZipSha256": "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e",
+          "ZipSize": 15887554
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee.asi",
+          "To": "bin/plugins/modmee.asi",
+          "Sha256": "19ebbb0f404ea5529ae33538b3e7fe348c62ebed0cbf6f99a91039e42fddebca",
+          "Size": 245248,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_controls_default.txt",
+          "To": "bin/plugins/modmee_controls_default.txt",
+          "Sha256": "a1579ed70c67e5baee254dc046c5c05cd14dcd8420faa6228e28212bd3c8d993",
+          "Size": 7326,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_controls_default_072b3ff4.txt",
+          "To": "bin/plugins/modmee_controls_default_072b3ff4.txt",
+          "Sha256": "d4f5d4cfb39385a64a6f9520cd09581b66d984b063961add742f0a45b14701c6",
+          "Size": 10562,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_language.example.tsv",
+          "To": "bin/plugins/modmee_language.example.tsv",
+          "Sha256": "6ce620bd01a10aeb6787e37b800ff5ac02a6fd11234596dd7ee02760b9978622",
+          "Size": 5568,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_language.zh-CN.tsv",
+          "To": "bin/plugins/modmee_language.zh-CN.tsv",
+          "Sha256": "3e75118eeb6a9848a1b950eab2620dee4850d7b8af87b123e88dc4e1532a6a78",
+          "Size": 5624,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_people.txt",
+          "To": "bin/plugins/modmee_people.txt",
+          "Sha256": "efe8b4930d722a292cdf2679b80816171af8a97bdcbf1f2fa62167a54209ddf1",
+          "Size": 108392,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_src_shape.txt",
+          "To": "bin/plugins/modmee_src_shape.txt",
+          "Sha256": "3234e51587520b2369a056e8af37c256d48f550eeaa107b70bcab7f3a0cb47b6",
+          "Size": 3328,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_core/additem-hosts.txt",
+          "To": "bin/plugins/modmee_core/additem-hosts.txt",
+          "Sha256": "5c4fb378c32c10c70a557432be2c61e556891e0fee6eb414cc2b7df6880bc39d",
+          "Size": 8277,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_core/character.bin",
+          "To": "bin/plugins/modmee_core/character.bin",
+          "Sha256": "70d003bcb3766db0bd39c9b9c043bca43493450c1b3055565aba59a6e30a1449",
+          "Size": 2157568,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_core/modmee_core.dll",
+          "To": "bin/plugins/modmee_core/modmee_core.dll",
+          "Sha256": "da13502f52dd17cf0edb7ab7241177af9a17b1732cf0add7fcdb9558e7408b23",
+          "Size": 7507968,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
+        },
+        {
+          "Url": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.41.2/ModmeeCharacterEditor-0.41.2-Universal.zip",
+          "Entry": "payload/editor/plugins/modmee_core/modmee_garment.exe",
+          "To": "bin/plugins/modmee_core/modmee_garment.exe",
+          "Sha256": "5d1a2a4f57406176c4f505318797398730064a064313f30d76da061769c7423a",
+          "Size": 1336320,
+          "ZipSha256": "3aabf7f8c01b7bb2aab6348a27ee8f7b6315450376d4b5bfb2a9d57689a7cda3",
+          "ZipSize": 17427673
         }
       ]
     }
