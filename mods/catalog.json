@@ -1,5 +1,5 @@
 {
-  "Version": 6,
+  "Version": 7,
   "Mods": [
     {
       "Id": "mandy-love",
@@ -65,13 +65,13 @@
       "Id": "logros",
       "Name": "Logros",
       "Author": "SumoNoir",
-      "Version": "3.1.1",
+      "Version": "3.2.1",
       "Summary": "Avisos al conseguir logros, la lista de logros con tu progreso y la lista del 100 % del juego.",
-      "Description": "Cuando consigues un logro sale un aviso con sonido. Con F11 (o LB + RB + abajo en el mando) abres la lista: los que tienes, cuándo los conseguiste y cuánto te falta de los demás, y una pestaña con la lista del 100 % del juego y lo que llevas de cada cosa. Lee lo que el juego ya cuenta de tus logros: no se conecta a nada ni toca tus partidas. Tiene tres estilos (propio, tipo Xbox y tipo PlayStation) y se puede manejar con teclado o mando. Los logros salen en español: el launcher le pone la traducción.",
+      "Description": "Cuando consigues un logro sale un aviso con sonido. Con F11 si ya lo tenías puesto, o F3 si es la primera vez (o LB + RB + abajo en el mando), abres la lista: los que tienes, cuándo los conseguiste y cuánto te falta de los demás, y una pestaña con la lista del 100 % del juego y lo que llevas de cada cosa. Lee lo que el juego ya cuenta de tus logros: no se conecta a nada ni toca tus partidas. Tiene tres estilos (propio, tipo Xbox y tipo PlayStation) y se puede manejar con teclado o mando. Los logros salen en español: el launcher le pone la traducción.",
       "Page": "https://github.com/Sumo1433/SumoNoir-Achievements",
       "License": "MIT",
       "Credits": "SumoNoir Achievements, de SumoNoir. Traducción de los logros al español: Rampa. Los nombres de los logros y sus iconos son de sus dueños.",
-      "AfterEnable": "Carga una partida: el juego le cuenta los logros que ya tienes y los apunta sin avisos. Después, F11 abre la lista.",
+      "AfterEnable": "Carga una partida: el juego le cuenta los logros que ya tienes y los apunta sin avisos. Después, F11 (F3 si es la primera vez que lo pones) abre la lista.",
       "ConfigFile": "data/achievements/config.ini",
       "LogFile": "data/achievements/achievements.log",
       "LogOk": "reading achievement reports from",
@@ -79,10 +79,10 @@
       "MinLauncher": "2.0.3",
       "Files": [
         {
-          "Url": "https://github.com/Sumo1433/SumoNoir-Achievements/releases/download/v3.1.1/Achievements.dll",
+          "Url": "https://github.com/Sumo1433/SumoNoir-Achievements/releases/download/v3.2.1/Achievements.dll",
           "To": "bin/mods/Achievements.dll",
-          "Sha256": "ea5b36c716af125cf62c2328c4dce7a9b8b65ffb90ebd865756828fbf2a51958",
-          "Size": 2529792
+          "Sha256": "6c5e386fe6d20d7d93411f0e4e4fa3e1e5be2be3148bbf46f53e1a508e4dfd83",
+          "Size": 2662400
         },
         {
           "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/d6b21f5d8794e7bb84db691d012bd2af90785850/mods/logros-es/list.tsv",
@@ -156,7 +156,7 @@
       "Id": "radio-spotify",
       "Name": "Radio Spotify",
       "Author": "c4k3ss",
-      "Version": "0.3.2",
+      "Version": "0.3.5",
       "Summary": "Una emisora más en la rueda de radio que pone tu Spotify.",
       "Description": "Añade la emisora Spotify a la rueda de radio. Suena lo que pongas en la app de Spotify, pero por el audio del propio juego: dentro del coche, con su volumen y sus efectos, y con el nombre de la canción en la rueda. Para pasar de canción, mantén la cruceta a la izquierda y pulsa B (X para volver), o usa las teclas multimedia del teclado. Vale Spotify gratis o Premium.",
       "Page": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio",
@@ -172,10 +172,10 @@
       "Fixed": [ { "Key": "auto_update", "Value": "off" } ],
       "Files": [
         {
-          "Url": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.2/vi_radio.asi",
+          "Url": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.5/vi_radio.asi",
           "To": "bin/mods/vi_radio.asi",
-          "Sha256": "8510533289918768a911b9487e6780fde51fd7ffdfced9f2191b7fa31a23bcd6",
-          "Size": 1083904
+          "Sha256": "d67ad040871cc89c125218a319880bcdfdcbf9b2325ad7434c2ce5cd9802b7a0",
+          "Size": 1206272
         }
       ],
       "Settings": [
@@ -212,14 +212,14 @@
     {
       "Id": "radio-deezer",
       "Name": "Radio Deezer",
-      "Author": "c4k3ss, versión con Deezer de Rampa",
-      "Version": "0.3.2-deezer.1",
+      "Author": "c4k3ss",
+      "Version": "0.4.0-rc.2",
       "Summary": "Una emisora más en la rueda de radio que pone tu Deezer.",
       "Description": "La misma radio que Radio Spotify, pero con la app de Deezer: añade la emisora Deezer a la rueda de radio y suena lo que pongas en Deezer, por el audio del propio juego (dentro del coche, con su volumen y sus efectos, y con el nombre de la canción en la rueda). Para pasar de canción, mantén la cruceta a la izquierda y pulsa B (X para volver), o usa las teclas multimedia del teclado. En la rueda sale el artista principal de cada canción.",
-      "Page": "https://github.com/SrCapuchino/larp-launcher/tree/main/mods/radio-deezer",
-      "License": "MIT",
-      "Credits": "GTA VI Spotify Radio, de c4k3ss, con aportes de IsraPerez98 y TyuTheSavage; el cambio para Deezer es de Rampa (su código está en la página del mod). Deezer es una marca de Deezer SA; el mod no es suyo.",
-      "Warning": "En pruebas: funciona con Deezer fuera del juego, pero aún no se ha probado dentro. Necesita la app de Deezer para PC (no la web) y Windows 11. No se puede tener a la vez que Radio Spotify.",
+      "Page": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio",
+      "License": "Wavestar Noncommercial 1.0",
+      "Credits": "GTA VI Spotify Radio, de c4k3ss, que desde la 0.4.0 trae Deezer de serie (con el aporte de Rampa). Gratis y sin uso comercial. Deezer es una marca de Deezer SA; el mod no es suyo.",
+      "Warning": "Versión de prueba del mod oficial, a la espera de la 0.4.0 estable. Necesita la app de Deezer para PC (no la web) y Windows 11. No se puede tener a la vez que Radio Spotify.",
       "AfterEnable": "Abre la app de Deezer, antes o después del juego, y deja su propio volumen al 100 %. En el juego, súbete a un coche, abre la rueda de radio y elige Deezer.",
       "ConfigFile": "bin/mods/vi_radio.toml",
       "LogFile": "bin/mods/vi_radio.log",
@@ -238,10 +238,10 @@
       ],
       "Files": [
         {
-          "Url": "https://raw.githubusercontent.com/SrCapuchino/larp-launcher/v2.0.4/mods/radio-deezer/vi_radio.asi",
+          "Url": "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.4.0-rc.2/vi_radio.asi",
           "To": "bin/mods/vi_radio.asi",
-          "Sha256": "7c97583987bb577f51ca568bb970d1ffb3bc0cec8e0b97abe32ae8a198599ead",
-          "Size": 1095680
+          "Sha256": "d6941c36e58a69087d9d8137fe8f58178343fb90762180128b2fdc67f731fce4",
+          "Size": 1503744
         }
       ],
       "Settings": [
@@ -385,7 +385,7 @@
       "Page": "https://github.com/Modmee/modmee-character-editor",
       "License": "GPL-3.0",
       "Credits": "Modmee Character Editor, de Modmee. VISE, de letilav0 (licencia MIT).",
-      "Warning": "Puede dejar cambios en tu partida que siguen ahí aunque quites el mod. Antes de activarlo se copian todas tus partidas. Con Mandy Love no está probado: los dos cambian a Lucia.",
+      "Warning": "Sin probar con Vodka Continued (VODKA 1.x). Puede dejar cambios en tu partida que siguen ahí aunque quites el mod. Antes de activarlo se copian todas tus partidas. Con Mandy Love no está probado: los dos cambian a Lucia.",
       "AfterEnable": "Carga tu partida y pulsa F5 caminando por el mundo, fuera de misiones. Antes de guardar encima de tu partida, comprueba que el personaje se ve bien.",
       "RemoveSteps": "Si has cambiado a tu personaje, antes de quitarlo abre F5, pulsa RESET (volver al original) y guarda la partida. Si lo quitas sin hacerlo, puede que el cambio se quede.",
       "LogFile": "bin/vise.log",

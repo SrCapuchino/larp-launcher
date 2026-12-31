@@ -278,6 +278,45 @@ namespace LarpLauncher
             Core.Log("Partidas: copia antes de " + label + " en " + dir);
         }
 
+        // Antes de cambiar de versión de VODKA: todas las partidas, los ajustes de F10, los controles y los logros, en
+        // Rampa\copias\antes-de-<versión>-desde-<versión>-<fecha>.zip (en .zip porque las rutas de los guardados son largas
+        // y dentro de otra carpeta no cabrían), comprobado archivo a archivo. Si algo no coincide, falla y no se actualiza.
+        // Quedan las 5 últimas, las hechas a mano (a-mano-<fecha>.zip, el botón de Ajustes) y siempre las hechas al dejar el VODKA original (desde-v0.x).
+        public static string CopiesDir(string inst) { return Path.Combine(Core.HomeDir(inst), "copias"); }
+
+        public static string SafetyCopy(string inst, string label)
+        {
+            string home = Core.HomeDir(inst), root = Root(inst);
+            var files = new List<string>();
+            foreach (string d in new[] { "data", "partidas", "estadisticas" }.Select(d => Path.Combine(home, d)).Where(Directory.Exists))
+                files.AddRange(Directory.GetFiles(d, "*", SearchOption.AllDirectories).Select(f => f.Substring(home.Length + 1))
+                    .Where(r => !r.StartsWith("partidas\\_") && !r.EndsWith(".log", StringComparison.OrdinalIgnoreCase)));
+            if (File.Exists(Core.BindingsFile(inst))) files.Add(Path.GetFileName(Core.BindingsFile(inst)));
+            if (files.Count == 0) return null;
+
+            string dir = CopiesDir(inst);
+            Directory.CreateDirectory(dir);
+            string zip = Path.Combine(dir, label + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip");
+            using (var z = System.IO.Compression.ZipFile.Open(zip + ".part", System.IO.Compression.ZipArchiveMode.Create))
+                foreach (string r in files)
+                    System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(z, Path.Combine(home, r), r.Replace('\\', '/'), System.IO.Compression.CompressionLevel.Fastest);
+            using (var z = System.IO.Compression.ZipFile.OpenRead(zip + ".part"))
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                bool ok = z.Entries.Count == files.Count;
+                foreach (var e in z.Entries)
+                    using (var s = e.Open())
+                        ok = ok && BitConverter.ToString(sha.ComputeHash(s)).Replace("-", "").ToLowerInvariant() == Core.Sha256Of(Path.Combine(home, e.FullName.Replace('/', '\\')));
+                if (!ok) throw new Exception("La copia de seguridad de tus partidas no coincide con ellas. No cambio nada.");
+            }
+            File.Move(zip + ".part", zip);
+            Core.Log("Copia de partidas y ajustes (" + label + "): " + files.Count + " archivos comprobados en " + zip);
+            foreach (string old in Directory.GetFiles(dir, "antes-de-*.zip").Where(f => !Path.GetFileName(f).Contains("-desde-v0."))
+                .OrderByDescending(f => f.Substring(f.Length - 19), StringComparer.Ordinal).Skip(5))
+                try { File.Delete(old); } catch { }
+            return zip;
+        }
+
         // ---- operaciones ----
         public static SaveSet Create(string inst, string name, string origin)
         {

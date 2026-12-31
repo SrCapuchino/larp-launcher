@@ -787,6 +787,7 @@ namespace LarpLauncher
             u.Children.Add(Rule());
             var versionText = Gui.V(Gui.T("Elegir versión", "H3", 14.5), Gui.Gap(Gui.T("Si con una versión te va peor, pon otra. Si eliges una anterior, no se actualiza sola hasta que salga una más nueva que la de ahora. Tus partidas y ajustes no se tocan.", "Small", 12.5), 0, 3, 0, 0));
             var recent = Core.KnownReleases.Where(r => !r.Pre).OrderByDescending(r => Core.VersionKey(r.Tag), Core.VersionComparer).Take(10).ToList();
+            if (recent.Count > 0) recent.AddRange(Core.KeptReleases(cfg.InstallDir).OrderByDescending(r => Core.VersionKey(r.Tag), Core.VersionComparer));
             if (recent.Count == 0)
                 u.Children.Add(Row(versionText, Busy(Gui.Btn("Ver versiones", "Btn", async () =>
                 {
@@ -807,6 +808,19 @@ namespace LarpLauncher
             u.Children.Add(Row(Gui.V(Gui.T("Reparar VODKA", "H3", 14.5), Gui.Gap(Gui.T("Vuelve a poner esta versión y sus componentes, por si falta o se ha estropeado algún archivo. Las partidas y los gráficos ya preparados no se tocan.", "Small", 12.5), 0, 3, 0, 0)),
                 Busy(Gui.Btn("Reparar", "Btn", async () => await RepairEngine()))));
             body.Children.Add(Gui.Gap(Gui.Card(u, "Actualizaciones"), 0, 16, 0, 0));
+
+            // Copias de seguridad.
+            var bk = new StackPanel();
+            bk.Children.Add(Row(Gui.V(Gui.T("Copiar mis partidas", "H3", 14.5),
+                Gui.Gap(Gui.T("Todas tus partidas, ajustes, controles y logros en un .zip comprobado. También se hace sola antes de cada cambio de versión de VODKA.", "Small", 12.5), 0, 3, 0, 0)),
+                Busy(Gui.Btn("Copiar ahora", "Btn", async () => await CopyNow()))));
+            if (System.IO.Directory.Exists(Saves.CopiesDir(cfg.InstallDir)))
+            {
+                bk.Children.Add(Rule());
+                bk.Children.Add(Row(Gui.V(Gui.T("Copias guardadas", "H3", 14.5), Gui.Gap(Gui.T(Saves.CopiesDir(cfg.InstallDir), "Small", 12.5), 0, 3, 0, 0)),
+                    Gui.Btn("Abrir", "BtnGhost", () => OpenFolder(Saves.CopiesDir(cfg.InstallDir)))));
+            }
+            body.Children.Add(Gui.Gap(Gui.Card(bk, "Copias de seguridad"), 0, 16, 0, 0));
 
             // Lo que dejó LarpCity, mientras quede algo.
             var left = Core.Leftovers(cfg.InstallDir);
@@ -973,7 +987,7 @@ namespace LarpLauncher
                 row.Children.Add(back);
             }
             body.Children.Add(row);
-            body.Children.Add(Gui.Gap(Colored(have ? "VODKA ya está en esa carpeta: solo guardo las carpetas." : "Descarga VODKA de su página en GitHub y sus componentes (DLSS, FSR, XeSS…) de sus autores, y deja los gráficos ajustados a tu PC.", "Mist", "Small", 12.5), 2, 12, 0, 0));
+            body.Children.Add(Gui.Gap(Colored(have ? "VODKA ya está en esa carpeta: solo guardo las carpetas." : "Descarga VODKA de su página y sus componentes (DLSS, FSR, XeSS…) de sus autores, y deja los gráficos ajustados a tu PC.", "Mist", "Small", 12.5), 2, 12, 0, 0));
 
             return Page(installed ? "Carpetas" : "Bienvenido", installed ? null : "Dos carpetas y listo. Lo demás (versión para tu gráfica, ajustes de gráficos y de NVIDIA) lo hago yo.", body);
         }

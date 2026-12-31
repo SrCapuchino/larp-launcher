@@ -1,4 +1,4 @@
-// Rampa: instala, actualiza y arranca VODKA (github.com/skuza-oss/vodka) con pocos clics.
+// Rampa: instala, actualiza y arranca VODKA (hoy Vodka Continued, git.gtahub.st/ClemEsBot1/vodka-continued) con pocos clics.
 // Lanzador NO oficial. No contiene ni descarga archivos del juego: cada uno pone su propia copia.
 //
 // Un solo .exe portable (WPF, .NET Framework 4.8, que ya trae Windows 10/11). Se compila con build.cmd.
@@ -41,8 +41,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Rampa")]
 [assembly: System.Reflection.AssemblyDescription("Lanzador no oficial para VODKA")]
 [assembly: System.Reflection.AssemblyProduct("Rampa")]
-[assembly: System.Reflection.AssemblyVersion("2.0.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.8.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.9.0")]
 
 namespace LarpLauncher
 {
@@ -187,6 +187,7 @@ namespace LarpLauncher
     class Release
     {
         public string Tag = "", Title = "", Url = "", AssetName = "", Sha256 = "", Published = "", Notes = "", SumsUrl = "";
+        public string LocalZip = "";   // el paquete guardado en Rampa\motores, si ya no se puede descargar
         public long Size;
         public bool Pre;
     }
@@ -660,6 +661,7 @@ namespace LarpLauncher
             if (args.Length >= 3 && args[0] == "--prueba-mods") return ModsTest(args[1], args[2], args.Length >= 4 ? args[3] : null);
             if (args.Length >= 3 && args[0] == "--prueba-estadisticas") return StatsTest(args[1], args[2]);
             if (args.Length >= 8 && args[0] == "--prueba-consejos") return AdviceTest(args);
+            if (args.Length >= 3 && args[0] == "--prueba-cambio") return SwitchTest(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--prueba-vodka") return VodkaTest(args[1], args[2]);
             if (args.Length >= 2 && args[0] == "--prueba-pc")
             {
@@ -780,13 +782,13 @@ namespace LarpLauncher
             {
                 var rel = Core.FindRelease();
                 sb.AppendLine("última: " + rel.Tag + " " + rel.AssetName + " " + rel.Size + " sha=" + rel.Sha256 + " sums=" + rel.SumsUrl);
-                check(rel.Sha256.Length == 64 && rel.Url.EndsWith("/" + Core.EngineAsset), "trae el zip con su huella");
+                check((rel.Sha256.Length == 64 || rel.SumsUrl != "") && rel.Url.EndsWith("/" + Core.EngineAsset) && Core.CompareVersions(rel.Tag, "v0.9.2") > 0 && !rel.Pre, "trae el zip con su huella, va por delante de las v0.x y no es de prueba");
                 var list = Core.KnownReleases.OrderBy(r => Core.VersionKey(r.Tag), Core.VersionComparer).ToList();
                 for (int i = 0; i < list.Count; i++)
                     sb.AppendLine("  " + list[i].Tag + ": " + Core.NotesImpact(list[i].Notes) + (i > 0 ? "   (desde " + list[i - 1].Tag + ": " + Core.UpdateImpact(list[i - 1].Tag, list[i].Tag) + ")" : ""));
                 if (list.Count > 3) sb.AppendLine("  de " + list[list.Count - 4].Tag + " a " + rel.Tag + ": " + Core.UpdateImpact(list[list.Count - 4].Tag, rel.Tag));
-                var back = list.Count > 1 ? Core.FindReleaseByTag(list[list.Count - 2].Tag) : null;
-                check(back != null && back.Sha256 != "", "volver: encuentra la anterior con su huella");
+                var back = list.Count > 1 ? Core.FindReleaseByTag(list[list.Count - 2].Tag, "") : null;
+                check(back != null && (back.Sha256 != "" || back.SumsUrl != ""), "volver: encuentra la anterior con su huella");
                 check(Core.CompareVersions("v0.6.3", "v0.6.2") > 0 && Core.CompareVersions("v0.10.0", "v0.9.9") > 0 && Core.CompareVersions("v0.5.0", "v0.4.15") > 0, "orden de versiones");
                 check(Core.NotesImpact("No settings reset or shader cache deletion is needed. The shader pack is unchanged, with 0% shader translation cache invalidation.") == ShaderImpact.None, "notas: 0% invalidation");
                 check(Core.NotesImpact("**Keep your shader cache.** This release invalidates 0% of translated shaders") == ShaderImpact.None, "notas: keep your shader cache");
@@ -794,6 +796,11 @@ namespace LarpLauncher
                 check(Core.NotesImpact("triggers a one-time CPU DXIL re-translation and recompiles only the ~5% of pipelines") == ShaderImpact.Rebuild, "notas: re-translation");
                 check(Core.NotesImpact("Upgrading from v0.7.6 triggers a one-time shader translation and pipeline rebuild. Keep your existing cache folder so blobs can be reused.") == ShaderImpact.Rebuild, "notas: rebuild aunque diga keep your cache");
                 check(Core.NotesImpact("Keep your existing shader cache. v0.7.6 preserves cached blobs with zero full shader rebuild.") == ShaderImpact.None, "notas: zero full shader rebuild");
+                check(Core.NotesImpact("The launcher offers it to you. Your saves, settings and shaders stay.") == ShaderImpact.None, "notas: shaders stay");
+                check(Core.NotesImpact("- The first start can take longer, because some shaders are prepared again.") == ShaderImpact.Rebuild, "notas: prepared again");
+                check(Core.NotesImpact("**The first start takes longer,** because Native prepares its shaders again.") == ShaderImpact.Unknown, "notas: lo de Native no cuenta");
+                check(Core.UpdateImpact("v0.8.1", "v1.1.5") == ShaderImpact.Rebuild && Core.CompareVersions("v1.1.6-beta.1", "v1.1.6") < 0, "del VODKA original a Vodka Continued: rehace una parte");
+                check(Core.FindReleaseByTag("v0.8.1", dir) == null, "una v0.x sin copia guardada: no se busca en internet");
                 check(Core.NotesImpact("Fixed the minimap.") == ShaderImpact.Unknown, "notas: no dicen nada");
 
                 Directory.CreateDirectory(dir);
@@ -1008,13 +1015,7 @@ namespace LarpLauncher
 
                 // Radio Deezer: el mismo archivo con player = deezer fijo; no va a la vez que Radio Spotify.
                 var rd = Mods.Catalog(inst).Mods.First(x => x.Id == "radio-deezer");
-                if (repoMods == null) Mods.Download(inst, rd, (t, p) => { });
-                else
-                {
-                    string md = Path.Combine(Mods.Dir(inst), "radio-deezer");
-                    Directory.CreateDirectory(md);
-                    File.Copy(Path.Combine(repoMods, "radio-deezer", "vi_radio.asi"), Path.Combine(md, "vi_radio.asi"), true);
-                }
+                Mods.Download(inst, rd, (t, p) => { });
                 check(Core.Sha256Of(Path.Combine(Mods.Dir(inst), "radio-deezer", "vi_radio.asi")) == rd.Files[0].Sha256, "deezer: SHA-256 del catálogo = vi_radio.asi");
                 Mods.Enable(inst, rd);
                 w = Mods.Apply(inst);
@@ -1156,6 +1157,45 @@ namespace LarpLauncher
                 Core.Log(string.Format("sync={0} sinNew={1} enDataConB={2} vueltaA={3} exportar={4} borrar={5} copias={6} partidas={7}",
                     synced, noNew, inData, back, roundTrip, deleted, backups, string.Join(", ", Saves.List(inst).Select(x => x.Name))));
                 bool ok = synced && noNew && inData == 1 && back && roundTrip && deleted && backups >= 2;
+                Core.Log(ok ? "PRUEBA OK" : "PRUEBA FALLIDA");
+                return ok ? 0 : 1;
+            }
+            catch (Exception e) { Core.Log("EXCEPCION: " + e); return 3; }
+        }
+
+        // Paso del VODKA original a Vodka Continued y vuelta, sobre una instalación copiada (nunca la de verdad):
+        // --prueba-cambio <inst con el motor v0.x> <log>
+        static int SwitchTest(string inst, string log)
+        {
+            Core.LogSink = s => File.AppendAllText(log, s + "\r\n");
+            bool ok = true;
+            Action<bool, string> check = (c, what) => { Core.Log((c ? "OK    " : "FALLO ") + what); if (!c) ok = false; };
+            Func<string, string> print = dir => string.Join("\n", !Directory.Exists(dir) ? new string[0] : Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+                .Where(f => !f.Contains("\\_antes-de-")).OrderBy(f => f, StringComparer.Ordinal).Select(f => f.Substring(dir.Length) + " " + Core.Sha256Of(f)));
+            try
+            {
+                string home = Core.HomeDir(inst), motor = Core.EngineDir(inst), have = Core.InstalledTag(inst);
+                if (!Core.IsOriginal(have)) { Core.Log("Hace falta una instalación con el VODKA original, y tiene la " + have); return 2; }
+                string data = print(Path.Combine(home, "data")), sets = print(Saves.Root(inst)), mods = print(Path.Combine(motor, "mods"));
+                string oldExe = Core.Sha256Of(Core.EngineExe(inst)), oldShaders = print(Path.Combine(motor, "shader-replace")), oldMfg = print(Path.Combine(motor, "mfg"));
+                Func<bool> same = () => data == print(Path.Combine(home, "data")) && sets == print(Saves.Root(inst)) && mods == print(Path.Combine(motor, "mods"));
+
+                var rel = Core.FindRelease();
+                Core.Install(rel, inst, (t, p) => { });
+                check(Core.InstalledTag(inst) == rel.Tag && Core.IsInstalled(inst) && Path.GetFileName(Core.EngineExe(inst)) == "vodka-continued.exe", "puesta la " + rel.Tag);
+                check(!File.Exists(Path.Combine(motor, "vodka.exe")) && !File.Exists(Path.Combine(motor, "vodka-continued-launcher.exe")) && !Directory.Exists(Path.Combine(motor, "native")), "sin el programa viejo, su launcher ni Native");
+                check(same(), "partidas, ajustes, logros y mods idénticos tras cambiar");
+                string copy = Directory.Exists(Saves.CopiesDir(inst)) ? Directory.GetFiles(Saves.CopiesDir(inst), "*.zip").FirstOrDefault() : null;
+                int inZip = 0;
+                if (copy != null) using (var z = System.IO.Compression.ZipFile.OpenRead(copy)) inZip = z.Entries.Count(e => e.FullName.StartsWith("data/") || e.FullName.StartsWith("partidas/"));
+                check(inZip > 0, "copia de seguridad con " + inZip + " archivos en " + copy);
+                check(Core.KeptReleases(inst).Any(r => r.Tag == have), "guardada la " + have);
+
+                var back = Core.FindReleaseByTag(have, inst);
+                Core.Install(back, inst, (t, p) => { });
+                check(Core.InstalledTag(inst) == have && Core.Sha256Of(Core.EngineExe(inst)) == oldExe && Path.GetFileName(Core.EngineExe(inst)) == "vodka.exe" && !File.Exists(Path.Combine(motor, "vodka-continued.exe")), "vuelta a la " + have);
+                check(print(Path.Combine(motor, "shader-replace")) == oldShaders && print(Path.Combine(motor, "mfg")) == oldMfg, "shader-replace y mfg como estaban");
+                check(same(), "partidas, ajustes, logros y mods idénticos tras volver");
                 Core.Log(ok ? "PRUEBA OK" : "PRUEBA FALLIDA");
                 return ok ? 0 : 1;
             }

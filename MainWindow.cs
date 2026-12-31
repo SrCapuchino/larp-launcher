@@ -258,7 +258,7 @@ namespace LarpLauncher
             if (inst != "" && cfg.GameDir != "" && !Core.IsInstalled(inst) && Directory.Exists(Core.OldDir(inst)))
             {
                 ShowPage("setup");
-                if (Confirm("Rampa ahora usa VODKA", "Rampa ya no usa LarpCity: ahora arranca el juego con VODKA (github.com/" + Core.Repo + ").\n\n"
+                if (Confirm("Rampa ahora usa VODKA", "Rampa ya no usa LarpCity: ahora arranca el juego con VODKA (" + Core.EnginePage + ").\n\n"
                     + "Tus partidas, estadísticas y mods ya están en la carpeta nueva (" + Core.HomeDir(inst) + "). Falta descargar VODKA y sus componentes (DLSS, FSR, XeSS…): unos minutos.\n\n"
                     + "La primera vez que juegues, VODKA vuelve a preparar los gráficos (la caché de LarpCity no le vale).", "Instalar VODKA", "Ahora no"))
                     await DoSetup(inst, cfg.GameDir);
@@ -362,7 +362,7 @@ namespace LarpLauncher
                 await Task.Run(() => Core.MigrateFromLarp(inst));
                 if (firstTime)
                 {
-                    Status("Buscando la última versión de VODKA en GitHub", -1);
+                    Status("Buscando la última versión de VODKA", -1);
                     var rel = await Task.Run(() => Core.FindRelease());
                     Core.Log("Versión elegida: VODKA " + rel.Tag);
                     await Task.Run(() => Core.Install(rel, inst, Status));
@@ -507,8 +507,10 @@ namespace LarpLauncher
                 if (Core.EngineRunning()) { Core.Log("Hay una versión nueva, la " + rel.Tag + ". Se instala cuando cierres el juego."); return false; }
 
                 var impact = Core.UpdateImpact(have, rel.Tag);
-                string what = "VODKA " + rel.Tag + ". Tienes " + (have == "" ? "una versión a medio instalar" : "la " + have) + ".\n\n"
-                    + ImpactText(impact) + "\n\nTus partidas y ajustes no se tocan. Si te va peor, en Ajustes puedes volver a la " + (have == "" ? "anterior" : have) + ".";
+                bool crossing = have != "" && Core.IsOriginal(have) && !Core.IsOriginal(rel.Tag);
+                string what = (crossing ? "El VODKA original ha cerrado. Lo sigue otra gente con el nombre de Vodka Continued, y Rampa pasa a usar ese.\n\n" : "")
+                    + "VODKA " + rel.Tag + ". Tienes " + (have == "" ? "una versión a medio instalar" : "la " + have) + ".\n\n"
+                    + ImpactText(impact) + "\n\nAntes copio tus partidas y ajustes" + (crossing ? ", y guardo la " + have + " en tu PC" : "") + ". Si te va peor, en Ajustes puedes volver a la " + (have == "" ? "anterior" : have) + ".";
                 if (manual)
                 {
                     if (!Confirm("Hay una versión nueva", what, "Actualizar")) return false;
@@ -549,6 +551,24 @@ namespace LarpLauncher
             }
         }
 
+        // Copia a mano de todas las partidas, ajustes, controles y logros (Ajustes, Copias de seguridad).
+        async Task CopyNow()
+        {
+            if (busy) return;
+            if (playing || Core.EngineRunning()) { Info("El juego está abierto", "Ciérralo antes de hacer la copia, para que no quede un guardado a medias."); return; }
+            string inst = cfg.InstallDir;
+            SetBusy(true);
+            try
+            {
+                Status("Copiando tus partidas y ajustes", -1);
+                string zip = await Task.Run(() => Saves.SafetyCopy(inst, "a-mano"));
+                if (zip == null) Info("No hay nada que copiar", "Todavía no tienes partidas ni ajustes.");
+                else Info("Copia hecha", "Está comprobada y guardada en:\n\n" + zip);
+            }
+            catch (Exception ex) { Core.Log("No se pudo hacer la copia: " + ex.Message); Info("No se ha podido hacer la copia", ex.Message); }
+            finally { SetBusy(false); if (page == "ajustes") ShowPage(page); }
+        }
+
         static string ImpactText(ShaderImpact impact)
         {
             switch (impact)
@@ -570,9 +590,9 @@ namespace LarpLauncher
             SetBusy(true);
             try
             {
-                Status("Buscando la " + prev + " en GitHub", -1);
-                var rel = await Task.Run(() => Core.FindReleaseByTag(prev));
-                if (rel == null) throw new Exception("La " + prev + " ya no está en GitHub.");
+                Status("Buscando la " + prev, -1);
+                var rel = await Task.Run(() => Core.FindReleaseByTag(prev, cfg.InstallDir));
+                if (rel == null) throw new Exception("La " + prev + " ya no se puede descargar.");
                 string inst = cfg.InstallDir;
                 await Task.Run(() => Core.Install(rel, inst, Status));
                 cfg.SkipTag = have; cfg.PrevTag = ""; cfg.Save();
@@ -609,9 +629,9 @@ namespace LarpLauncher
             SetBusy(true);
             try
             {
-                Status("Buscando la " + tag + " en GitHub", -1);
-                var rel = await Task.Run(() => Core.FindReleaseByTag(tag));
-                if (rel == null) throw new Exception("La " + tag + " ya no está en GitHub.");
+                Status("Buscando la " + tag, -1);
+                var rel = await Task.Run(() => Core.FindReleaseByTag(tag, cfg.InstallDir));
+                if (rel == null) throw new Exception("La " + tag + " ya no se puede descargar.");
                 string inst = cfg.InstallDir;
                 await Task.Run(() => Core.Install(rel, inst, Status));
                 if (have != "") cfg.PrevTag = have;
@@ -643,9 +663,9 @@ namespace LarpLauncher
             SetBusy(true);
             try
             {
-                Status("Buscando VODKA " + (have == "" ? "" : have + " ") + "en GitHub", -1);
-                var rel = have == "" ? await Task.Run(() => Core.FindRelease()) : await Task.Run(() => Core.FindReleaseByTag(have));
-                if (rel == null) throw new Exception("La " + have + " ya no está en GitHub. Pulsa «Buscar ahora» para poner la última.");
+                Status("Buscando VODKA " + (have == "" ? "" : have), -1);
+                var rel = have == "" ? await Task.Run(() => Core.FindRelease()) : await Task.Run(() => Core.FindReleaseByTag(have, cfg.InstallDir));
+                if (rel == null) throw new Exception("La " + have + " ya no se puede descargar. Pulsa «Buscar ahora» para poner la última.");
                 string inst = cfg.InstallDir;
                 await Task.Run(() => Core.Install(rel, inst, Status));
                 RefreshSide();

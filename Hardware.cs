@@ -294,7 +294,7 @@ namespace LarpLauncher
         }
 
         // El juego, y lo que es parte de Windows y no se cierra (escritorio, barra de tareas, menú Inicio, búsqueda...).
-        static readonly HashSet<string> Hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "vodka", "idle", "system", "csrss",
+        static readonly HashSet<string> Hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "vodka", "vodka-continued", "idle", "system", "csrss",
             "dwm", "explorer", "startmenuexperiencehost", "shellexperiencehost", "shellhost", "searchhost", "searchapp", "textinputhost", "lockapp",
             "applicationframehost", "systemsettings", "tabtip", "widgets", "widgetservice", "crossdeviceresume", "sihost", "ctfmon", "phoneexperiencehost" };
 
